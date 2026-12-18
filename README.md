@@ -27,7 +27,7 @@ Unpack a package into a folder of its own and start `sfo` (`sfo.exe`) or
 `SmartFileOrganizer.Desktop` (`.exe`) from there. On Linux the usual desktop
 libraries are enough (glibc, ICU, OpenSSL; the desktop app also needs X11 and
 fontconfig). The AI part needs [Ollama](https://ollama.com) on the same machine
-and a multimodal model (default `gemma4:26b`, set in `settings.json`, see
+and a multimodal model (default `qwen3.8:27b` since 18.12.2026, before `gemma4:26b`; set in `settings.json`, see
 [docs/README.md](docs/README.md)); `sfo doctor` shows whether it is reachable.
 An OpenAI-compatible broker in front of the model (for example LiteLLM) is a setting,
 `Model.Provider` = `openai_compatible`, not a different program

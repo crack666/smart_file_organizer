@@ -79,7 +79,7 @@ All AI inference runs **100% locally** through Ollama. No API keys, no data leav
 | MVVM | CommunityToolkit.Mvvm |
 | Database | SQLite via Dapper |
 | AI Backend | [Ollama](https://ollama.com) (`/api/chat`) |
-| Recommended Model | `gemma4:26b` (multimodal, fast with `think=false`) |
+| Recommended Model | `qwen3.8:27b` (multimodal, `think=false`; best judgements of three models, measured 18.12.2026 in [messungen.md](messungen.md); `gemma4:26b` is about twice as fast) |
 | Architecture | Clean Architecture — Domain / Application / Infrastructure / Scanning / Desktop |
 
 ---
@@ -92,7 +92,7 @@ All AI inference runs **100% locally** through Ollama. No API keys, no data leav
 - [Ollama](https://ollama.com) running locally on `http://localhost:11434`
 - A multimodal model pulled, e.g.:
   ```bash
-  ollama pull gemma4:26b
+  ollama pull qwen3.8:27b
   ```
 
 ### Run
@@ -113,7 +113,7 @@ Set `SFO_DB` to use a different database file; `settings.json` is then read from
 {
   "Ollama": {
     "BaseUrl": "http://localhost:11434",
-    "Model": "gemma4:26b",
+    "Model": "qwen3.8:27b",
     "TimeoutSeconds": 180,
     "SummaryLanguage": "Deutsch"
   }
