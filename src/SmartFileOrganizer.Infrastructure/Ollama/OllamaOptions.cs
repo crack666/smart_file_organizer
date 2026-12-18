@@ -6,7 +6,7 @@ namespace SmartFileOrganizer.Infrastructure.Ollama;
 public class OllamaOptions
 {
     public string BaseUrl { get; set; } = "http://localhost:11434";
-    public string Model { get; set; } = "gemma4:26b";
+    public string Model { get; set; } = "qwen3.8:27b";
     /// <summary>Time limit of one attempt of a model call. A fraction is allowed (tests).</summary>
     public double TimeoutSeconds { get; set; } = 180;
 
