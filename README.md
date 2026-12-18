@@ -162,6 +162,14 @@ dotnet run --project src/SmartFileOrganizer.Cli -- library show <library-job> --
 dotnet run --project src/SmartFileOrganizer.Cli -- library match <source-job> "<folder>" --no-model
 ```
 
+Which folders of a whole drive are worth a full scan, from a metadata inventory of the
+[Speicherfresser](https://github.com/crack666/speicherfresser) command line, without opening a file
+([docs/discovery.md](docs/discovery.md)); documents and photos get their own share, caches and builds are left aside:
+
+```bash
+dotnet run --project src/SmartFileOrganizer.Cli -- discover <folders.json> --files <files.json>
+```
+
 How good folder verdicts, categories and sensitive markers are is measured
 with `sfo eval` against a generated corpus with a known truth; corrections
 made in the review become test cases ([docs/evaluation.md](docs/evaluation.md)).

@@ -60,5 +60,6 @@ public static class ErrorCodes
     public const string ImportInvalid = "import_invalid";
     public const string PlanRunIncomplete = "plan_run_incomplete";
     public const string PlacementRefused = "placement_refused";
+    public const string InventoryInvalid = "inventory_invalid";
     public const string InternalError = "internal_error";
 }

@@ -477,6 +477,18 @@ _Checked 14.11.2026 on the branch for https://github.com/crack666/smart_file_org
 - Not built: similar instead of equal files; hashing on the storage device itself; a finding or plan action from the
   report (removal goes through `sfo compare`, `sfo findings`, `sfo plan`).
 
+### Discovery before the scan
+
+_Checked 18.12.2026 on the branch for https://github.com/crack666/smart_file_organizer/issues/130: `dotnet test` 1,396
+passed, 3 skipped, 0 failed; the fixture measurement with the Speicherfresser CLI and one read-only run on `D:` are in
+[discovery.md](discovery.md#measurements)._
+
+- `sfo discover <folders.json> --files <files.json>` proposes folders of a large target for a full scan from a
+  Speicherfresser metadata inventory: documents and photos by count with their own share of the slots, archives and
+  images as bulk, caches and builds on a technical list, gaps named. Reads only the two reports.
+- Not built: discovery as a step of `sfo scan`; folder reports with counts by kind on the Speicherfresser side
+  (the contract gap that keeps the file list at 465 MB for `D:`). See [discovery.md](discovery.md#decision).
+
 ### Placing into the library
 
 _Checked 12.11.2026 on the branch for

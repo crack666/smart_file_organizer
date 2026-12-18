@@ -38,6 +38,7 @@ public static class SfoApp
         root.Subcommands.Add(PlanCommand.Create(host, globals));
         root.Subcommands.Add(PlacesCommand.Create(host, globals));
         root.Subcommands.Add(WhereCommand.Create(host, globals));
+        root.Subcommands.Add(DiscoverCommand.Create(host, globals));
         return root;
     }
 
