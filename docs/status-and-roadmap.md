@@ -480,7 +480,10 @@ _Checked 14.11.2026 on the branch for https://github.com/crack666/smart_file_org
 ### Discovery before the scan
 
 _Checked 18.12.2026 on the branch for https://github.com/crack666/smart_file_organizer/issues/130: `dotnet test` 1,396
-passed, 3 skipped, 0 failed; the fixture measurement with the Speicherfresser CLI and one read-only run on `D:` are in
+passed, 3 skipped, 0 failed, on Windows only: on Linux five `DiscoveryPreselectorTests` failed, because the fixture
+split Windows paths with `Path.GetDirectoryName` (fixed 18.12.2026 in
+[#132](https://github.com/crack666/smart_file_organizer/pull/132); until then this line read as if the count held
+everywhere); the fixture measurement with the Speicherfresser CLI and one read-only run on `D:` are in
 [discovery.md](discovery.md#measurements)._
 
 - `sfo discover <folders.json> --files <files.json>` proposes folders of a large target for a full scan from a
