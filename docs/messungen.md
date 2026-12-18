@@ -33,5 +33,7 @@ Read with care:
   each. The default of 4 (`appsettings.json`) is 9 s slower than 2 here, within what one run can tell.
 - The judgements differ between runs by a few hits in either direction without a trend over the
   parallelism; one run per setting cannot separate that from chance.
-- A comparison with other models has not been run: which models go into it is the owner's call
-  (https://github.com/crack666/smart_file_organizer/issues/10).
+- A comparison with other models has not been run yet. Since 09.12.2026 the agent chooses the models
+  (decision of the owner at https://github.com/crack666/smart_file_organizer/issues/10); the choice
+  of 18.12.2026 is `qwen3.8:27b` and `qwen4-ud:35b-a3b-q4_K_XL`, measured with the same series once
+  the GPU is free. (Until 18.12.2026 this line said: "which models go into it is the owner's call".)
