@@ -2436,6 +2436,33 @@ history (`journal`) and from move notices a scan found (`notice`); `state` is `m
 `undo`), `purged` says the held original was removed for good. A file a plan discarded (`discard`, or a notice entry
 `removed`) has `to` null: it has no new place, and `now` does not list it. Both lists are empty when nothing is known.
 
+## Discovery
+
+### `sfo discover <folders.json> [--files <files.json>]`
+
+Which folders of a large target are worth a full `sfo scan`, from a metadata inventory of the Speicherfresser
+command line (`speicherfresser folders <target> --json`, optionally `files <target> --json` for the same target).
+Reads only those two files: no database, no file of the target, no model. Rules, contract gaps and measurements:
+[discovery.md](discovery.md) ([#130](https://github.com/crack666/smart_file_organizer/issues/130)).
+
+| Option | Meaning |
+|---|---|
+| `--files <path>` | The file report. Without it only names and bytes decide. |
+| `--slots <n>` | At most this many folders (default 20); half are kept for folders with documents or photos. |
+| `--top <n>` | The `--top` given to the scanner, so a folder list of that length is reported as possibly cut. |
+
+```json
+{ "candidates": [ { "path": "D:\\Dokumente\\Steuer 2023", "lane": "personal", "allocated": 20480, "files": 5,
+                    "reasons": [ "5 document(s) of its own" ], "covers": [] } ],
+  "technical": [ { "path": "D:\\repo\\node_modules", "allocated": 3276800, "files": 800,
+                   "reason": "named 'node_modules': cache, build or dependency; left to the technical clean-up" } ],
+  "gaps": [ "unreadable, not judged: D:\\Gesperrt" ],
+  "files_total": 2461, "files_selected": 161, "allocated_total": 234459136, "allocated_selected": 161480704 }
+```
+
+`lane` is `personal`, `bulk` or `size`. Errors: `path_not_found` (1), `inventory_invalid` (1, not a Speicherfresser
+report of that kind, or the two reports name different targets), `usage` (2).
+
 ## Machine contract
 
 Applies to every command, including the ones added later.
@@ -2496,7 +2523,7 @@ lines when it starts or stops waiting for the model server (see `sfo analyze`); 
 | Code | Meaning | `error.code` |
 |---|---|---|
 | 0 | Done | |
-| 1 | The command ran but could not do its job | `job_not_found`, `path_not_found`, `scan_failed`, `scan_not_completed`, `wrong_role`, `compare_incomplete`, `comparison_not_found`, `database_error`, `model_missing`, `rules_invalid`, `words_invalid`, `output_inside_job`, `export_failed`, `truth_invalid`, `run_not_found`, `output_not_empty`, `bundle_not_found`, `patterns_invalid`, `library_patterns_invalid`, `settings_invalid`, `finding_not_found`, `targets_invalid`, `plan_not_found`, `action_not_found`, `plan_change_refused`, `library_invalid`, `import_invalid`, `plan_run_incomplete`, `library_unreachable`, `placement_refused`, `internal_error` |
+| 1 | The command ran but could not do its job | `job_not_found`, `path_not_found`, `scan_failed`, `scan_not_completed`, `wrong_role`, `compare_incomplete`, `comparison_not_found`, `database_error`, `model_missing`, `rules_invalid`, `words_invalid`, `output_inside_job`, `export_failed`, `truth_invalid`, `run_not_found`, `output_not_empty`, `bundle_not_found`, `patterns_invalid`, `library_patterns_invalid`, `settings_invalid`, `finding_not_found`, `targets_invalid`, `plan_not_found`, `action_not_found`, `plan_change_refused`, `library_invalid`, `import_invalid`, `plan_run_incomplete`, `library_unreachable`, `placement_refused`, `inventory_invalid`, `internal_error` |
 | 2 | Wrong invocation: unknown command or option, missing or invalid value | `usage` |
 | 3 | Ollama not reachable | `ollama_unavailable` |
 | 4 | The model server went away during `sfo analyze` and did not come back within `ModelServer.MaxWaitMinutes`; open items stay open, run the command again | `model_server_lost` |

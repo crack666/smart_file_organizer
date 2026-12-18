@@ -315,6 +315,16 @@ public class CommandCatalogueTests : IDisposable
         await CallAsync("plan keep-source", job, "--off");
         await CallAsync("places");
         await CallAsync("where", Path.Combine(_root, "docs", "passwords.txt"));
+        // A metadata inventory of the folder with the password list, in the report format of Speicherfresser: names
+        // and sizes only, so the proposal can name the file but has no text of it.
+        var inventory = Path.Combine(outputs, "folders.json");
+        var inventoryFiles = Path.Combine(outputs, "files.json");
+        var target = JsonSerializer.Serialize(new { path = _root, allocated = 4096, size = 100, files = 3, folders = 2 });
+        File.WriteAllText(inventory, "{\"command\":\"folders\",\"target\":" + target + ",\"scan\":{\"source\":\"dir\"},\"folders\":["
+            + JsonSerializer.Serialize(new { path = Path.Combine(_root, "docs"), allocated = 4096, size = 100, files = 3, folders = 0 }) + "]}");
+        File.WriteAllText(inventoryFiles, "{\"command\":\"files\",\"target\":" + target + ",\"scan\":{\"source\":\"dir\"},\"files\":["
+            + JsonSerializer.Serialize(new { path = Path.Combine(_root, "docs", "passwords.txt"), allocated = 4096, size = 30 }) + "]}");
+        await CallAsync("discover", inventory, "--files", inventoryFiles);
         // The exported lines back into the job, after everything else has read it: the import stores what the guard
         // let out, and a second export shows it.
         await CallAsync("import-results", job, Path.Combine(exchange, "files.jsonl"));
