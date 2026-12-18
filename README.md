@@ -55,8 +55,13 @@ dotnet test SmartFileOrganizer.slnx
 ```
 
 The tests need neither Ollama nor a GPU. CI runs the same build and tests
-on Windows and Linux for every push and pull request
-([.github/workflows/ci.yml](.github/workflows/ci.yml)).
+on Windows and Linux for every push to `master` and every pull request
+([.github/workflows/ci.yml](.github/workflows/ci.yml); checked against the
+workflow on 18.12.2026, until then this line said "every push", but a push to
+another branch without a pull request starts nothing since 14.11.2026). Tests
+with Windows paths in their fixtures run on Linux too: build folder trees from them
+by splitting at `\`, not with `Path.GetDirectoryName`, which does not split
+them on Linux (CI on `master` was red on Linux after #131 for that reason).
 
 To run the desktop app (needs a running Ollama for the AI part):
 

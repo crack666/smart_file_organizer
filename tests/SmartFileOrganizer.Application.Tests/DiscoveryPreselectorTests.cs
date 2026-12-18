@@ -37,7 +37,7 @@ public class DiscoveryPreselectorTests
         Add(@"repo\node_modules\lib", "README.md", 2 * 1024);
 
         var folders = files
-            .SelectMany(f => Ancestors(Path.GetDirectoryName(f.Path)!).Select(a => (Folder: a, File: f)))
+            .SelectMany(f => Ancestors(FolderOf(f.Path)).Select(a => (Folder: a, File: f)))
             .GroupBy(x => x.Folder, StringComparer.OrdinalIgnoreCase)
             .Select(g => new InventoryFolder(g.Key, g.Sum(x => x.File.Allocated), g.Sum(x => x.File.Size), g.Count(), 0, Taken))
             .ToList();
@@ -49,9 +49,12 @@ public class DiscoveryPreselectorTests
 
     private static IEnumerable<string> Ancestors(string folder)
     {
-        for (var f = folder; f.Length >= Root.Length; f = Path.GetDirectoryName(f)!)
+        for (var f = folder; f.Length >= Root.Length; f = FolderOf(f))
             yield return f;
     }
+
+    // The inventory paths are Windows paths on every host: Path.GetDirectoryName does not split them on Linux.
+    private static string FolderOf(string path) => path[..path.LastIndexOf('\\')];
 
     private static DiscoveryResult Select(DiscoveryInventory inventory, int slots = 6) =>
         DiscoveryPreselector.Select(inventory, new DiscoveryOptions { Slots = slots }, Taken.AddHours(1));
