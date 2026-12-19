@@ -2212,6 +2212,39 @@ original away) would put there; `discard_*` the part of it that `discard` puts t
 `held_*` what lies there now. The hold folder lies on the drive of the source: **putting files there frees no room on
 that drive; only `sfo plan purge` does**, by `held_bytes`. With `keep_source` on, nothing goes there.
 
+### `sfo plan add <plan>`
+
+Since 19.12.2026 (https://github.com/crack666/smart_file_organizer/issues/136): adds files to a stored plan that no
+accepted finding covers, as `proposed` actions. `sfo plan create` never does that by itself; without this command such
+files stay on the source.
+
+| Option | Meaning |
+|---|---|
+| `--backed-up` | Files a library of the plan holds with the same content (`sfo compare`): `delete_source`, the target is the place in the library. |
+| `--disposable` | Files that count as disposable, at least `likely`: `discard`. One a library holds becomes `delete_source`, so that its copy is read before it goes. |
+| `--under <path>` | Only files at or below this folder (full, or relative to the job root). |
+| `--by human\|agent` | Who adds them (`origin`); default `human`. |
+
+Name `--backed-up`, `--disposable` or both (else `usage`, 2). The actions have `finding_kind` `none` and the
+`finding_key` `added-backed_up` or `added-disposable`, so `sfo plan show <plan> --finding added-disposable` lists them
+and `plan summary` shows each group as one unit. They are confirmed, carried out and taken back like every other action:
+nothing runs before `sfo plan approve`, the library copy is read whole and compared before the original is touched, the
+original goes into the hold folder, `sfo plan undo` puts it back, and only `sfo plan purge` deletes.
+
+```json
+{ "plan_id": 1,
+  "added": { "delete_source": { "actions": 6, "files": 6, "bytes": 812345 },
+             "discard": { "actions": 2, "files": 2, "bytes": 40960 } },
+  "skipped_total": 2, "skipped": { "sensitive": 1, "target_missing": 1 },
+  "skipped_files": [ { "relative_path": "Privat/passwoerter.txt", "reasons": [ "sensitive" ] },
+                     { "relative_path": "Backup/IMG_1.jpg", "reasons": [ "target_missing" ] } ] }
+```
+
+`skipped` counts the files of the named groups that were left out, per reason
+([glossary](glossary.md#why-sfo-plan-add-left-a-file-out-planaddskip), or a problem code); `skipped_files` names the first 50.
+Called again, it adds nothing twice (`in_plan`). Changes no file. Errors: `plan_not_found` (1), `library_invalid` (1,
+`--backed-up` without a comparison with a library of the plan), `usage` (2).
+
 ### `sfo plan set <plan> <action>`
 
 | Option | Meaning |

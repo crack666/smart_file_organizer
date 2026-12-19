@@ -849,7 +849,7 @@ nothing yet", which had been stale since the execution step.
 | `copy` | Copy to the target; the original stays. Never recommended for documents. |
 | `quarantine` | Move to a quarantine folder from which it can be restored. |
 | `delete_source` | Remove the original, because the same content is already in the library. |
-| `discard` | Clutter: the original goes into the hold folder of its source (step 2), nothing is copied anywhere; needs no target and no library. `sfo plan undo` puts it back, only `sfo plan purge` removes it for good. Never recommended by a finding; set by a person or an agent (a sensitive file only by a person). Since 14.11.2026 (https://github.com/crack666/smart_file_organizer/issues/105). |
+| `discard` | Clutter: the original goes into the hold folder of its source (step 2), nothing is copied anywhere; needs no target and no library. `sfo plan undo` puts it back, only `sfo plan purge` removes it for good. Never recommended by a finding; set by a person or an agent, or added by `sfo plan add --disposable` (a sensitive file only by a person). Since 14.11.2026 (https://github.com/crack666/smart_file_organizer/issues/105). |
 | `leave` | Leave it where it is. Always the recommendation for sensitive files. |
 
 ### Content check of a target (`TargetContentCheck`)
@@ -1047,7 +1047,7 @@ execution (https://github.com/crack666/smart_file_organizer/issues/12, `sfo plan
 |---|---|
 | `rule` | The rules of `sfo plan create`, from accepted findings and stored decisions. |
 | `model` | A model answer taken over as it was. |
-| `agent` | A steering agent, through `sfo plan set` or `sfo plan import` with `--by agent`. |
+| `agent` | A steering agent, through `sfo plan set`, `sfo plan import` or `sfo plan add` with `--by agent`. |
 | `human` | A person. |
 
 ### The plan view: outcomes and release
@@ -1068,6 +1068,20 @@ and offered "Bestätigen", "Ablehnen" and "Als Ballast".
 
 "Löschen" in the sense of deleting for good is only `sfo plan purge`, in the GUI "Papierkorb leeren" (since 14.11.2026,
 #105; until then the GUI did not offer it).
+
+### Why `sfo plan add` left a file out (`PlanAddSkip`)
+
+`reasons` of a skipped file of `sfo plan add` (https://github.com/crack666/smart_file_organizer/issues/136); a
+problem code (`PlanProblem`, below) can stand there as well.
+
+| Code | Meaning |
+|---|---|
+| `sensitive` | A marked file. It is never added, also when a library holds it; a person decides it one by one in its `sensitive` finding. |
+| `in_plan` | An action of the plan is about the file already, or about a folder above it. |
+| `unsure` | It counts as disposable, but only `uncertain`. |
+| `source_missing` | The file is no longer where the scan saw it. |
+| `target_missing` | The copy in the library is no longer where the comparison saw it. |
+| `part_of_whole` | It lies in a folder judged as one whole (`unit`, `system`) of which other files stay: a program without some of its files is broken. |
 
 ### Source of an action (`PlanSourceKind`)
 

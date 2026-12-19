@@ -61,10 +61,26 @@ public sealed class PlanAction
     public long Id { get; set; }
     public long PlanId { get; set; }
 
-    /// <summary>The finding the action comes from; its unit groups the actions of a plan.</summary>
+    /// <summary>
+    /// The finding the action comes from; its unit groups the actions of a plan. Actions added by <c>sfo plan add</c> come
+    /// from no finding and carry <see cref="AddedBackedUpKey"/> or <see cref="AddedDisposableKey"/>.
+    /// </summary>
     public string FindingKey { get; set; } = string.Empty;
 
-    public FindingKind FindingKind { get; set; }
+    /// <summary>The kind of that finding; null for an action of <c>sfo plan add</c>.</summary>
+    public FindingKind? FindingKind { get; set; }
+
+    /// <summary>The code of <see cref="FindingKind"/> as it is stored and shown: <see cref="NoFindingKind"/> without a finding.</summary>
+    public string FindingKindCode => FindingKind?.ToCode() ?? NoFindingKind;
+
+    /// <summary>In place of a <see cref="Enums.FindingKind"/> code: the action comes from no finding.</summary>
+    public const string NoFindingKind = "none";
+
+    /// <summary><see cref="FindingKey"/> of files a library holds already, added by <c>sfo plan add --backed-up</c>.</summary>
+    public const string AddedBackedUpKey = "added-backed_up";
+
+    /// <summary><see cref="FindingKey"/> of disposable files, added by <c>sfo plan add --disposable</c>.</summary>
+    public const string AddedDisposableKey = "added-disposable";
 
     /// <summary>The title of the finding: what and where, in one line.</summary>
     public string Unit { get; set; } = string.Empty;

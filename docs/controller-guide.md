@@ -46,7 +46,8 @@ All commands with `--json`. `<job>` is the source job, `<lib>` a library job.
    `--file decisions.json` ([format](cli.md#sfo-findings-place-job-key)). A refused decision (`placement_refused`)
    refuses the whole file; fix the named problems and record again. `--withdraw` takes a decision back.
 6. **Plan.** `sfo findings accept <job> <key>...`, then `sfo plan create <job>`. The plan moves files to the recorded
-   places; `no_target` stays where it is. A recorded decision stays through later `sfo findings targets` runs.
+   places; `no_target` stays where it is. What the library holds already and what is disposable comes in only with
+   `sfo plan add <plan> --backed-up --disposable`, as proposals. A recorded decision stays through later `sfo findings targets` runs.
 
 ## Rules for the decision
 

@@ -204,7 +204,7 @@ public class PublishedSchemaTests
             [.. System.Enum.GetValues<FileType>().Select(SmartFileOrganizer.Application.Findings.FindingRules.GroupOf).Distinct()
                 .OrderBy(SmartFileOrganizer.Application.Findings.FindingRules.GroupIndex)]
         },
-        { ExchangeSchemas.PlanActionSchema, "FindingKind", [.. VerdictCodes.All<FindingKind>()] },
+        { ExchangeSchemas.PlanActionSchema, "FindingKind", [.. VerdictCodes.All<FindingKind>(), PlanAction.NoFindingKind] },
         { ExchangeSchemas.PlanActionSchema, "PlanSourceKind", [.. VerdictCodes.All<PlanSourceKind>()] },
         { ExchangeSchemas.PlanActionSchema, "PlanActionKind", [.. VerdictCodes.All<PlanActionKind>()] },
         { ExchangeSchemas.PlanActionSchema, "PlanActionOrigin", [.. VerdictCodes.All<PlanActionOrigin>()] },

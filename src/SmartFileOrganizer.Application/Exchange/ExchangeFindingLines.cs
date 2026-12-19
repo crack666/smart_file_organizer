@@ -151,7 +151,7 @@ public sealed record ExchangePlanAction
     [JsonPropertyName("plan_id")] public long PlanId { get; init; }
     [JsonPropertyName("id")] public long Id { get; init; }
 
-    /// <summary>Key of the finding in <c>findings.jsonl</c> the action comes from.</summary>
+    /// <summary>Key of the finding in <c>findings.jsonl</c> the action comes from, or the group of <c>sfo plan add</c>.</summary>
     [JsonPropertyName("finding_key")] public string FindingKey { get; init; } = string.Empty;
 
     [JsonPropertyName("finding_kind")] public string FindingKind { get; init; } = string.Empty;

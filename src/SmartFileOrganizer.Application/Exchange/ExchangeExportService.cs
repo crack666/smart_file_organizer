@@ -221,7 +221,7 @@ public sealed class ExchangeExportService
         PlanId = a.PlanId,
         Id = a.Id,
         FindingKey = a.FindingKey,
-        FindingKind = a.FindingKind.ToCode(),
+        FindingKind = a.FindingKindCode,
         Unit = a.Unit,
         SourceKind = a.SourceKind.ToCode(),
         RelativePath = ExchangeFormat.PortablePath(a.RelativePath),

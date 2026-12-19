@@ -348,7 +348,7 @@ public partial class PlanViewModel : ViewModelBase
             : rows.GroupBy(r => r.Action.FindingKey, StringComparer.Ordinal)
                 .OrderByDescending(g => g.Sum(r => r.Action.Bytes)).ThenBy(g => g.Key, StringComparer.Ordinal)
                 .Select(g => new PlanGroupViewModel("bundle:" + g.Key, g.First().Action.Unit,
-                    g.First().Action.FindingKind.ToCode(), g.ToList()))
+                    g.First().Action.FindingKindCode, g.ToList()))
                 .ToList();
         foreach (var g in Groups)
             g.IsExpanded = !_collapsed.Contains(g.Key);

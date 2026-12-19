@@ -96,6 +96,31 @@ public enum PlanProblem
 }
 
 /// <summary>
+/// Why <c>sfo plan add</c> (https://github.com/crack666/smart_file_organizer/issues/136) gave a file of the named group no
+/// action; beside them stand the <see cref="PlanProblem"/> codes of the checks.
+/// </summary>
+public enum PlanAddSkip
+{
+    /// <summary>The file is marked sensitive: it is never added, a sensitive finding decides it.</summary>
+    [JsonStringEnumMemberName("sensitive")] Sensitive,
+
+    /// <summary>An action of the plan is about the file or a folder above it already.</summary>
+    [JsonStringEnumMemberName("in_plan")] InPlan,
+
+    /// <summary>That the file is disposable is only uncertain, or needs a look.</summary>
+    [JsonStringEnumMemberName("unsure")] Unsure,
+
+    /// <summary>The file is no longer where the scan saw it.</summary>
+    [JsonStringEnumMemberName("source_missing")] SourceMissing,
+
+    /// <summary>The copy in the library is no longer where the comparison found it.</summary>
+    [JsonStringEnumMemberName("target_missing")] TargetMissing,
+
+    /// <summary>The file belongs to a folder judged one whole (<c>unit</c>, <c>system</c>) of which something else stays.</summary>
+    [JsonStringEnumMemberName("part_of_whole")] PartOfWhole
+}
+
+/// <summary>
 /// What one journal step of the execution did (https://github.com/crack666/smart_file_organizer/issues/12), stored in
 /// <c>plan_steps</c>. Every step is written as <c>started</c> before the file system is touched and finished afterwards,
 /// so a run cut off in the middle is recognised and finished or taken back by the next one.

@@ -104,7 +104,8 @@ in rank order and in every state (`open`, `accepted`, `rejected`, `wrong`), not 
 Every action of every plan of the job (`sfo plan create`), in plan and id order, as `sfo plan show` lists it. The
 plans themselves stand in `plans` of `job.json` (`id`, `created_at`, `library_job_ids`, `notes`, `actions`).
 
-`plan_id`, `id`, `finding_key` (the line of `findings.jsonl` it comes from), `finding_kind`, `unit`, `source_kind`
+`plan_id`, `id`, `finding_key` (the line of `findings.jsonl` it comes from; `added-backed_up` or `added-disposable` for
+an action of `sfo plan add`, which comes from none), `finding_kind` (then `none`, since 1.3), `unit`, `source_kind`
 (`file` or `folder`), `relative_path`, `file_id` (for a file: its id in `files.jsonl`) or `directory_id` (for a
 folder: its id in `directories.jsonl`), `files`, `bytes`, `kind`, `recommended`, `target_path` (full path at the
 target), `library_job_id`, `reason`, `note`, `origin`, `state` (`proposed`, `approved`, ..., what `sfo plan apply`
@@ -268,7 +269,9 @@ what the database holds, without the output guard: whatever leaves the machine g
 - **Minor version** (`1.0` → `1.1`): new keys, a new line file, a new code in an enumeration. 1.1 (23.11.2026) added
   `findings.jsonl`, `plan.jsonl` and `findings`, `plan_actions`, `plans` in `job.json`. 1.2 (24.11.2026) added the
   code `human` to `verdict_source` of `directories.jsonl` and `v_directories`: a verdict a person set
-  ([#14](https://github.com/crack666/smart_file_organizer/issues/14)). A reader of version 1
+  ([#14](https://github.com/crack666/smart_file_organizer/issues/14)). 1.3 (19.12.2026) added the code `none` to
+  `finding_kind` of `plan.jsonl`: an action without a finding
+  ([#136](https://github.com/crack666/smart_file_organizer/issues/136)). A reader of version 1
   ignores keys it does not know and treats an unknown code like `unknown`.
 - **Major version** (`1.x` → `2.0`, new folder `schemas/exchange/v2/`): a key that changes meaning or type, a key that
   is removed, a code that is removed or renamed. `sfo import-results` reads only the major version it was built with.

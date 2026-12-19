@@ -197,24 +197,33 @@ sfo plan import <plan> changes.json --by agent --json
 corrections stay with the plan you have.
 
 A plan holds only files of accepted findings. What the library holds already (`backed_up`) and what is disposable is
-usually in no finding: those files stay on the source, and you cannot add them to the plan. Name them to the person
-with their number; `sfo compare <job> --against <lib> --files backed_up --json` lists the first, with the place of the
-copy.
+usually in no finding and stays on the source. `sfo compare <job> --against <lib> --files backed_up --json` lists the
+first, with the place of the copy. When the person wants the source tidied to the end, propose those files as well:
+
+```bash
+sfo plan add <plan> --backed-up --disposable --by agent --json
+```
+
+They come in as proposals (`finding_kind` `none`): `delete_source` for what the library holds, `discard` for clutter.
+With `--under "<folder>"` only one folder. `skipped` counts what was left out and why: a sensitive file is never added,
+nor one whose copy is gone. Put both groups in front of the person as lines of their own, and say of the clutter that
+no copy exists.
 
 ### 7. Put it in front of the person
 
 Short, in their language, with names instead of codes and ids. The person decides per group, not per file:
 
-> **E:\Old stick** (30 files, 1.2 MB). I suggest moving 21:
+> **E:\Old stick** (30 files, 1.2 MB). I suggest moving 21 and taking 6 away:
 >
 > | # | What | Where to | Why |
 > |---|---|---|---|
 > | 1 | 12 photos, folder "Croatia 2021" | Photos/Croatia 2021 (new) | a trip like its neighbours |
 > | 2 | 5 ski photos from "New folder" | Photos/Ski trip 2015 | same trip, the day after |
 > | 3 | 4 garden photos from "New folder" | _Inbox | **unsure:** no occasion to be seen |
+> | 4 | 6 photos in "Backup" | away | your library has the same files already |
 >
 > **Yours to decide:** "Passwords.txt" holds access data; it stays where it is.
-> **Stays on the stick:** 6 photos in "Backup" that your library has already, a shopping list and a temporary file.
+> **Stays on the stick:** a shopping list and a temporary file.
 > Nothing has been changed yet. If you agree I copy and check first; the originals stay until you say so again.
 > All of it, only some numbers, or something different?
 
