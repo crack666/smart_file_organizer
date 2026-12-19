@@ -40,8 +40,8 @@ All commands with `--json`. `<job>` is the source job, `<lib>` a library job.
    `sfo library describe <lib> "<relative path>"` lets the local model describe that one folder from a few of its
    files and stores the description; it is the only step that calls a model. Describe only folders you are about to
    decide on.
-4. **Decide.** Per finding (or per part of a mixed one, `part`): an existing folder, a new folder directly below an
-   existing one, the inbox of a library, or no target, each with a reason.
+4. **Decide.** Per finding (or per part of a mixed one, `part`): an existing folder, a new folder (also in
+   folders that are new), the inbox of a library, or no target, each with a reason.
 5. **Record.** One at a time with `sfo findings place <job> <key> --status ... --reason ...`, or all at once with
    `--file decisions.json` ([format](cli.md#sfo-findings-place-job-key)). A refused decision (`placement_refused`)
    refuses the whole file; fix the named problems and record again. `--withdraw` takes a decision back.
@@ -75,7 +75,8 @@ The local model failed at these; the controller should not.
   `described` against the folder's description, or describe the folder. A `weak_candidates` entry (a broad folder
   of the right years) is no reason by itself; take it only when `top_level` and what the files show agree.
 - **Kept whole stays whole.** A finding with `keep_whole` true is a named folder or device copy: it goes as a whole
-  under its own name, so the target is the folder it goes into.
+  under its own name, so the target is the folder it goes into. With `keep_whole` false the files lie directly in the
+  target. `destination_relative` in the answer says where they end up.
 - **Parts are decided apart.** A `split` finding mixes things; decide each part, and leave a part you cannot place
   without a target rather than forcing it next to the others.
 - **When in doubt: inbox or no target.** A wrong target buries files in a folder nobody looks into for them. The
@@ -95,6 +96,6 @@ The local model failed at these; the controller should not.
 
 The target lies below a root of the libraries of the comparison and is not the root itself; it lies in no protected
 place (user profile, system drive, `Plan:ProtectedPlaces`); each level is a valid folder name; an existing folder is
-one of the library scan; a new folder does not exist yet and its parent does; a part exists. The problem codes are
+one of the library scan; a new folder does not exist yet; a part exists. The problem codes are
 listed in [glossary.md](glossary.md#why-a-decision-was-refused-placementproblem). Nothing on disk changes until a
 plan is approved and applied.

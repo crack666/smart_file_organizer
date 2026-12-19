@@ -870,8 +870,8 @@ https://github.com/crack666/smart_file_organizer/issues/83). Stored per finding 
 
 | Code | Meaning |
 |---|---|
-| `existing_folder` | An existing folder of a library is the target. |
-| `new_folder` | No existing folder fits; a new folder in the style of the library, with a complete name, is the target. |
+| `existing_folder` | An existing folder of a library is the target: the files, or a folder that moves whole, go into it. |
+| `new_folder` | The target is a folder that does not exist yet: in the style of the library with a complete name, or a named folder that goes under its own name into an existing one (until 19.12.2026 the second was `existing_folder`, https://github.com/crack666/smart_file_organizer/issues/137). |
 | `not_matched` | No stored match fits the finding as it is now: never matched, or its files, their descriptions or the libraries changed. Not stored. |
 | `no_fitting_folder` | No folder of any library fits, and no complete name for a new one was found. |
 | `content_unclear` | No folder fits by time, name or kind of files, and the files are not described, so their content cannot choose one. |
@@ -907,11 +907,10 @@ whole call: nothing of it is stored (Issue 95).
 | `library_ambiguous` | Several libraries could hold the target and none was named (`--library`). |
 | `outside_library` | The target lies outside every library root of the comparison, or is a library root itself. |
 | `target_protected` | The target lies in the user profile, on the system drive or in a place of `Plan:ProtectedPlaces`. |
-| `invalid_path` | The path cannot be a folder: empty, `..`, characters a folder name cannot have, or a name of dots or spaces only. |
+| `invalid_path` | The path cannot be a folder: empty, `..`, characters a folder name cannot have, a name of dots or spaces only, or a level that is a file. |
 | `folder_missing` | `existing_folder` and `new_folder` need `--folder`. |
 | `folder_not_found` | `existing_folder` names a folder the scan of the library does not hold. |
 | `folder_exists` | `new_folder` names a folder that exists already; use `existing_folder`. |
-| `parent_not_found` | `new_folder` names a folder whose parent is no folder of the library: one new level at a time. |
 | `status_invalid` | Not a status a decision can set: `existing_folder`, `new_folder`, `inbox` or `no_target`. |
 | `reason_missing` | No reason was given; every decision carries one. |
 

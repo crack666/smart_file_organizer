@@ -294,7 +294,7 @@ without it, as `match --no-model` (no existing folder without the same files the
 
 Per finding one answer is stored in `finding_targets` (step 26):
 
-1. the best existing folder of all libraries (`existing_folder`), with its certainty, reason and content check;
+1. the best existing folder of all libraries (`existing_folder`; `new_folder` when a named folder becomes a new subfolder of it), with its certainty, reason and content check;
 2. else a new folder whose name is complete (`new_folder`), in the library that holds this kind of content (above);
 3. else no target, with the reason: `no_target` (no library holds this kind of content, no level keeps such folders
    side by side, or nothing names a new folder, so a new folder would be a guess; step 28, Issue 85), `no_model` (a

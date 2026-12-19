@@ -85,7 +85,6 @@ public static class FindingDisplay
         PlacementProblem.FolderMissing => "kein Ordner gewählt",
         PlacementProblem.FolderNotFound => "den Ordner kennt der Scan der Bibliothek nicht",
         PlacementProblem.FolderExists => "den Ordner gibt es schon",
-        PlacementProblem.ParentNotFound => "ein neuer Ordner geht nur direkt unter einen vorhandenen",
         PlacementProblem.ReasonMissing => "keine Begründung",
         _ => "nicht möglich"
     } + $" ({problem.ToCode()})";

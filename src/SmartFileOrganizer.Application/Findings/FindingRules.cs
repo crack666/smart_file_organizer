@@ -70,6 +70,21 @@ public static class FindingRules
     ];
 
     /// <summary>
+    /// Whether a target already ends with the own name of the folder that goes there: then the folder becomes that target,
+    /// not a folder of its name below it.
+    /// </summary>
+    public static bool EndsWithName(string target, string name) =>
+        string.Equals(Path.GetFileName(Path.TrimEndingDirectorySeparator(target)), name, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The folder of the library the files of a finding end up in, relative to its root, the same whoever decided the target
+    /// (https://github.com/crack666/smart_file_organizer/issues/137): <paramref name="relative"/>, and below it the own name
+    /// of a folder that moves whole (<see cref="Finding.MovesAs"/>). The rule of <c>PlanBuilder</c>.
+    /// </summary>
+    public static string? DestinationOf(string? movesAs, string? relative) =>
+        relative is null || movesAs is null || EndsWithName(relative, movesAs) ? relative : $"{relative}/{movesAs}";
+
+    /// <summary>
     /// A stored target status that names a place: an existing folder, a new folder, or the inbox of a library
     /// (https://github.com/crack666/smart_file_organizer/issues/95).
     /// </summary>
@@ -370,6 +385,10 @@ public static class FindingRules
     /// <summary>A folder verdict whose files belong to a whole (a program, a project) or to the system: <c>unit</c> or <c>system</c>.</summary>
     public static bool IsWholeVerdict(string? verdict) =>
         verdict == VerdictCodes.ToCode(DirectoryVerdictKind.Unit) || verdict == VerdictCodes.ToCode(DirectoryVerdictKind.System);
+
+    /// <summary>A folder verdict that lets the folder move as one under its own name when all of it goes: <c>unit</c> or <c>uniform</c>.</summary>
+    public static bool MovesUnderOwnName(string? verdict) =>
+        verdict == VerdictCodes.ToCode(DirectoryVerdictKind.Unit) || verdict == VerdictCodes.ToCode(DirectoryVerdictKind.Uniform);
 
     /// <summary>Whether the worth of a file rests on a judgement of the file itself (person, agent, model, rule, a confirmed sample, its described facts).</summary>
     public static bool RestsOnFile(FileValue value) =>

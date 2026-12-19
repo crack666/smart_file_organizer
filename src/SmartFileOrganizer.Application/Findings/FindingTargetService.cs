@@ -37,6 +37,7 @@ public sealed record FindingTargetQuery
 
 /// <summary>The match of one finding: the place, or why there is none.</summary>
 /// <param name="Reused">The stored match of an earlier run was kept: nothing was asked.</param>
+/// <param name="DestinationRelative">Where the plan puts it: <c>RelativePath</c>, with the own name of a folder that moves whole.</param>
 public sealed record FindingTargetItem(
     string Key,
     FindingKind Kind,
@@ -51,7 +52,8 @@ public sealed record FindingTargetItem(
     ContentCheckStatus ContentStatus,
     string Reason,
     IReadOnlyList<FindingTargetPart>? Parts = null,
-    TargetDecidedBy DecidedBy = TargetDecidedBy.Rules);
+    TargetDecidedBy DecidedBy = TargetDecidedBy.Rules,
+    string? DestinationRelative = null);
 
 /// <summary>Progress of a run, one report per finding.</summary>
 public sealed record FindingTargetProgress(int Done, int Total, string Key, FindingTargetStatus Status, bool Reused);
@@ -151,6 +153,7 @@ public sealed class FindingTargetService
         var (set, _) = await LibraryComparisonSet.LoadAsync(_comparisons, query.JobId, libraries, ct);
         var rows = set?.Rows ?? new Dictionary<long, FileComparison>();
 
+        var maps = new Dictionary<long, LibraryMap>();
         var items = new List<FindingTargetItem>(todo.Count);
         var matched = 0;
         var reused = 0;
@@ -173,6 +176,8 @@ public sealed class FindingTargetService
                 record = known;
                 fromStore = true;
                 reused++;
+                if (await NewFoldersNamedAsync(record, maps, ct))
+                    await _store.UpsertAsync(record, ct);
             }
             else
             {
@@ -187,7 +192,7 @@ public sealed class FindingTargetService
 
             items.Add(new FindingTargetItem(finding.Key, finding.Kind, finding.Title, record.Status, fromStore, record.LibraryJobId,
                 record.Path, record.RelativePath, record.Certainty, record.ContentCheck, record.ContentStatus, record.Reason, record.Parts,
-                record.DecidedBy));
+                record.DecidedBy, FindingRules.DestinationOf(finding.MovesAs, record.RelativePath)));
             progress?.Report(new FindingTargetProgress(i + 1, todo.Count, finding.Key, record.Status, fromStore));
         }
 
@@ -265,6 +270,35 @@ public sealed class FindingTargetService
     }
 
     /// <summary>
+    /// Until 19.12.2026 (Issue 137) a match stored a new folder inside an existing one as <c>existing_folder</c>; a stored
+    /// match whose folder the scan does not hold gets its status corrected. True when one was changed.
+    /// </summary>
+    private async Task<bool> NewFoldersNamedAsync(FindingTargetRecord record, Dictionary<long, LibraryMap> maps, CancellationToken ct)
+    {
+        async Task<bool> IsNewAsync(FindingTargetStatus status, long? library, string? relative)
+        {
+            if (status != FindingTargetStatus.ExistingFolder || library is not { } id || relative is null) return false;
+            if (!maps.TryGetValue(id, out var map))
+                maps[id] = map = (await _targets.MapAsync(id, ct)).Map;
+            return !map.ByRelativePath.ContainsKey(relative);
+        }
+
+        var changed = false;
+        if (await IsNewAsync(record.Status, record.LibraryJobId, record.RelativePath))
+        {
+            record.Status = FindingTargetStatus.NewFolder;
+            changed = true;
+        }
+        foreach (var part in record.Parts)
+        {
+            if (!await IsNewAsync(part.Status, part.LibraryJobId, part.RelativePath)) continue;
+            part.Status = FindingTargetStatus.NewFolder;
+            changed = true;
+        }
+        return changed;
+    }
+
+    /// <summary>
     /// A stored match is kept while it rests on the same files, descriptions and libraries, unless this run may ask the
     /// model and the stored one could not (<c>--no-model</c>, model away, no usable answer).
     /// </summary>
@@ -335,7 +369,8 @@ public sealed class FindingTargetService
             var best = result.Candidates[0];
             var library = candidateLibraries[0];
             var path = PlanChecks.Join(library.RootPath, best.Destination);
-            record.Status = FindingTargetStatus.ExistingFolder;
+            // A named folder put next to its kind is a folder that does not exist yet (Issue 137).
+            record.Status = best.Placement == MatchPlacement.IntoExisting ? FindingTargetStatus.ExistingFolder : FindingTargetStatus.NewFolder;
             record.LibraryJobId = library.Id;
             record.Path = path;
             record.RelativePath = best.Destination;

@@ -339,7 +339,7 @@ model outside sfo, which sfo never calls ([controller-guide.md](controller-guide
   (`sfo library describe`) lets the local model describe only that folder and stores it in `folder_descriptions`.
 - `FindingPlacementService` (`sfo findings place`) checks each decision as a plan target is checked (below a library
   root of the comparison, not the root, not in a protected place from `IProtectedPlaces` and `Plan:ProtectedPlaces`,
-  valid folder names, existing folder in the scan, new folder not there yet below an existing one) and stores all
+  valid folder names, existing folder in the scan, new folder not there yet) and stores all
   decisions of a call in one transaction with `FindingTargetRepository.ReplaceAsync`, or none
   (`PlacementRefusedException`, `PlacementProblem`). A part decision starts from the stored split or, without one, from
   the split of the rules now. The row gets `decided_by` `controller`.

@@ -358,7 +358,7 @@ public static class FindingsCommand
     public sealed record TargetItemView(
         string Key, string Kind, string Title, string Status, bool Reused, long? LibraryJobId, string? Path, string? RelativePath,
         string? Certainty, string ContentCheck, string ContentStatus, string Reason, IReadOnlyList<TargetPartView>? Parts = null,
-        string? DecidedBy = null);
+        string? DecidedBy = null, string? DestinationRelative = null);
 
     /// <summary>
     /// One part of a finding whose files do not belong together (target status <c>split</c>, Issue 85): its files and its
@@ -462,7 +462,7 @@ public static class FindingsCommand
                 run.Reused, run.ByStatus,
                 run.Items.Select(i => new TargetItemView(i.Key, i.Kind.ToCode(), i.Title, i.Status.ToCode(), i.Reused, i.LibraryJobId,
                     i.Path, i.RelativePath, i.Certainty.ToCode(), i.ContentCheck.ToCode(), i.ContentStatus.ToCode(), i.Reason,
-                    TargetPartView.From(i.Parts), i.DecidedBy.ToCode())).ToList(),
+                    TargetPartView.From(i.Parts), i.DecidedBy.ToCode(), i.DestinationRelative)).ToList(),
                 services.GetRequiredService<ModelUsageMeter>().Snapshot());
             return CommandOutcome.Success(result, () => RenderTargets(result));
         });
@@ -481,7 +481,7 @@ public static class FindingsCommand
         foreach (var i in r.Items)
         {
             sb.AppendLine($"  {i.Key,-24} {i.Status,-18} "
-                          + (i.RelativePath is { } rel ? $"{rel} (library job {i.LibraryJobId}, {i.Certainty}, content {i.ContentCheck})" : "-")
+                          + ((i.DestinationRelative ?? i.RelativePath) is { } rel ? $"{rel} (library job {i.LibraryJobId}, {i.Certainty}, content {i.ContentCheck})" : "-")
                           + (i.DecidedBy == "controller" ? "  [decided by the controller]" : string.Empty));
             sb.AppendLine($"      {i.Reason}");
             foreach (var p in i.Parts ?? [])

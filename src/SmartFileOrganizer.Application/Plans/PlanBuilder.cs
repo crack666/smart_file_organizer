@@ -48,11 +48,6 @@ public sealed record PlanDraft(IReadOnlyList<PlanAction> Actions, IReadOnlyList<
 /// </summary>
 public static class PlanBuilder
 {
-    private static readonly string[] WholeVerdicts =
-    [
-        DirectoryVerdictKind.Unit.ToCode(), DirectoryVerdictKind.Uniform.ToCode()
-    ];
-
     public static PlanDraft Build(PlanInputs inputs, DateTime now)
     {
         var actions = new List<PlanAction>();
@@ -178,7 +173,7 @@ public static class PlanBuilder
 
         var used = new HashSet<long>();
         var folders = inputs.Directories
-            .Where(d => d.Verdict is { } v && WholeVerdicts.Contains(v))
+            .Where(d => FindingRules.MovesUnderOwnName(d.Verdict))
             .Where(d => !string.Equals(PlanChecks.Normalize(d.FullPath), root, StringComparison.OrdinalIgnoreCase))
             .OrderBy(d => d.Depth).ThenBy(d => d.FullPath, StringComparer.Ordinal);
         foreach (var d in folders)
@@ -268,7 +263,7 @@ public static class PlanBuilder
                 return (null, null, "The files of this folder belong to different parts of the finding; each moves on its own.");
             if (!FindingRules.HasPlace(part.Status) || part.Path is null || part.LibraryJobId is null)
                 return (null, null, $"This part of the finding ({part.Label}) has no target: {part.Reason}");
-            if (folder && string.Equals(Path.GetFileName(Path.TrimEndingDirectorySeparator(part.Path)), name, StringComparison.OrdinalIgnoreCase))
+            if (folder && FindingRules.EndsWithName(part.Path, name))
                 return (part.Path, part.LibraryJobId, null);
             return (PlanChecks.Join(part.Path, name), part.LibraryJobId, null);
         }
@@ -277,7 +272,7 @@ public static class PlanBuilder
         {
             // A folder kept whole whose target already carries its name (sfo findings targets: a folder of that name, or
             // a new one named after it) goes there itself, not into a folder of its own name below it.
-            if (folder && string.Equals(Path.GetFileName(Path.TrimEndingDirectorySeparator(t.Path)), name, StringComparison.OrdinalIgnoreCase))
+            if (folder && FindingRules.EndsWithName(t.Path, name))
                 return (t.Path, lib, null);
             return (PlanChecks.Join(t.Path, name), lib, null);
         }

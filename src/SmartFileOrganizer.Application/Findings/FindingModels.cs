@@ -125,6 +125,13 @@ public sealed class Finding
 
     public FindingDuplicates? Duplicates { get; set; }
 
+    /// <summary>
+    /// The name of the folder the files of this finding move as, when the plan takes it whole: it is judged one whole
+    /// (<c>unit</c>, <c>uniform</c>) and everything in it goes, with this finding and the others about it. Null when the
+    /// plan moves the files one by one (https://github.com/crack666/smart_file_organizer/issues/137).
+    /// </summary>
+    public string? MovesAs { get; set; }
+
     /// <summary>A few file paths relative to the job root, so the finding can be checked at a glance.</summary>
     public IReadOnlyList<string> Examples { get; init; } = [];
 
