@@ -471,7 +471,9 @@ public static class LibraryTargetCommands
         var examples = p.Files.Take(3).Select(f => f.RelativePath.Replace('\\', '/')).ToList();
         var r = p.Answer?.Result;
         if (r?.Candidates is { Count: > 0 } c && p.Answer!.CandidateLibraries is { Count: > 0 } libs)
-            return new PartView(p.Files.Count, p.Label, examples, "existing_folder", libs[0].Id,
+            // As in findings targets: a named folder put into an existing one is a folder that does not exist yet (Issue 137).
+            return new PartView(p.Files.Count, p.Label, examples,
+                (c[0].Placement == MatchPlacement.IntoExisting ? FindingTargetStatus.ExistingFolder : FindingTargetStatus.NewFolder).ToCode(), libs[0].Id,
                 Path.Combine(libs[0].RootPath, c[0].Destination.Replace('/', Path.DirectorySeparatorChar)), c[0].Destination,
                 c[0].Certainty.ToCode(), c[0].Reason);
         if (r?.NewFolder is { } n && p.Answer!.NewFolderLibrary is { } home)
