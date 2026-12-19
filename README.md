@@ -150,6 +150,11 @@ dotnet run --project src/SmartFileOrganizer.Cli -- plan apply <plan> --remove-so
 dotnet run --project src/SmartFileOrganizer.Cli -- plan undo <plan> --execute
 ```
 
+A model that does this for a person follows [docs/agent-guide.md](docs/agent-guide.md): the way from the scan to a plan
+to decide on, what it never does, and how it reads large results in pieces. The same text is a skill in
+[.claude/skills/sfo-tidy-drive](.claude/skills/sfo-tidy-drive/SKILL.md); an agent working in this repository finds it
+there, for use elsewhere copy the folder into the skill folder of the agent.
+
 To judge how an existing library is filed, without opening a file and
 without changing anything in it ([docs/library-review.md](docs/library-review.md)):
 
