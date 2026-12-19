@@ -413,7 +413,7 @@ public static partial class LibraryMatcher
 
     private static string NotCheckedWhy(ContentCheck content) => content.Status switch
     {
-        ContentCheckStatus.NoModel => "no model",
+        ContentCheckStatus.NoModel => "no model asked",
         ContentCheckStatus.Unavailable => "the local model is not reachable",
         ContentCheckStatus.NoDescription => "the files are not described yet; sfo analyze describes them",
         ContentCheckStatus.Failed => "the model gave no usable answer",

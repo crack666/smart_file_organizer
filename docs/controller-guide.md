@@ -5,6 +5,9 @@ Where the files of a finding go is decided by a controlling model (or a person) 
 it never calls the controller. This page is the workflow and the rules the controller follows. The commands are in
 [cli.md](cli.md#sfo-findings-candidates-job), the codes in [glossary.md](glossary.md#who-decided-a-target-targetdecidedby).
 
+The whole way around this step, from the first scan to the plan in front of the person, is in
+[agent-guide.md](agent-guide.md).
+
 ## Why
 
 The local model judged target folders badly in the first real runs: it took general features that half a library

@@ -1013,7 +1013,7 @@ public sealed partial class LibraryTargetService
 
     private static string ContentNote(ContentCheck c) => c.Status switch
     {
-        ContentCheckStatus.NoModel => "no model",
+        ContentCheckStatus.NoModel => "no model asked",
         ContentCheckStatus.Unavailable => "the local model is not reachable",
         ContentCheckStatus.NoDescription => "the files of it are not described yet; sfo analyze describes them",
         ContentCheckStatus.NoCandidates => "no candidate folder",

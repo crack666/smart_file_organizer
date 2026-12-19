@@ -237,6 +237,7 @@ https://github.com/crack666/smart_file_organizer/milestones
 | [scan-rules.md](scan-rules.md) | Rule files (profiles): which folders a scan enters, records shallow or skips, and why |
 | [library-review.md](library-review.md) | Judging a library by its structure: dumps, finding kinds and thresholds, word file, model questions, target file |
 | [library-match.md](library-match.md) | Placing into a library: target map, match signals and certainty, weak places, new folder names, patterns file, settings |
+| [agent-guide.md](agent-guide.md) | For a model that drives `sfo` for a person: the whole way from the scan to a plan to decide on, and what happens after the yes. The same text as a skill: [`.claude/skills/sfo-tidy-drive`](../.claude/skills/sfo-tidy-drive/SKILL.md) |
 | [controller-guide.md](controller-guide.md) | Deciding targets as a controlling model: candidates, looking at folders, recording decisions, the rules where the local model failed |
 | [evaluation.md](evaluation.md) | Measuring verdicts, categories and markers: test corpus, truth file, test cases from corrections, comparing runs |
 | [messungen.md](messungen.md) | Measurement series on the target machine: throughput and scores per parallelism and model, each with date |

@@ -156,6 +156,26 @@ public class DatabaseIntegrityTests : IDisposable
             "SELECT COUNT(*) FROM eval_cases WHERE job_id IS NULL AND file_node_id IS NULL AND subject_path = '/a/d/f.txt'"));
     }
 
+    /// <summary>
+    /// A folder scanned again gets new file rows. With something of every table pointing at the old ones, among them what
+    /// an executed plan wrote into the library (issue 13), the replacement goes through and leaves no dangling reference.
+    /// </summary>
+    [Fact]
+    public async Task ReplacingTheFilesOfAFolder_KeepsWhatAPlanWrote_WithoutItsReferences()
+    {
+        var db = await CreateDatabaseAsync();
+        await using var conn = db.CreateConnection();
+        await conn.OpenAsync();
+        var a = await SeedJobAsync(conn, "/a");
+
+        await new FileRepository(db).ReplaceDirectoryFilesAsync(a.Job, "/a/d", []);
+
+        Assert.Equal(0, await conn.ExecuteScalarAsync<long>("SELECT COUNT(*) FROM file_nodes WHERE id = @File", new { a.File }));
+        Assert.Equal(1, await conn.ExecuteScalarAsync<long>(
+            "SELECT COUNT(*) FROM library_entries WHERE comparison_id IS NULL AND file_node_id IS NULL AND source_file_node_id IS NULL"));
+        Assert.Empty(await conn.QueryAsync("PRAGMA foreign_key_check"));
+    }
+
     [Fact]
     public async Task OldDatabase_WithRowsLeftByDeletedJobs_IsCleanedByStep19()
     {

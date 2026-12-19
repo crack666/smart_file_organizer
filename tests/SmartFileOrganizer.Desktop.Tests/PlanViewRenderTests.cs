@@ -42,10 +42,10 @@ public class PlanViewRenderTests
         // 1: the plan as the agent left it, a photo selected: one question per file and what executing does.
         plan.SelectedRow = plan.AllActions.First(r => r.Action.RelativePath == "Downloads/IMG_20230812_143012.jpg");
         await Until(() => plan.HasImagePreview);
-        Assert.Contains(Visible(window), t => t.Contains(bed.DatabasePath, StringComparison.Ordinal));
-        Assert.Contains(Visible(window), t => t == "Agent");
-        Assert.Contains(Visible(window), t => t == "Was soll damit geschehen?");
-        Assert.Contains(Visible(window), t => t.StartsWith("Wird nach bibliothek/Fotos/", StringComparison.Ordinal));
+        await UntilVisible(window, t => t.Contains(bed.DatabasePath, StringComparison.Ordinal));
+        await UntilVisible(window, t => t == "Agent");
+        await UntilVisible(window, t => t == "Was soll damit geschehen?");
+        await UntilVisible(window, t => t.StartsWith("Wird nach bibliothek/Fotos/", StringComparison.Ordinal));
         Frame(window, shots, "01-plan-agent.png");
 
         // 2: two photos into the bin, the shopping list stays; a binned photo in the detail.
@@ -57,8 +57,8 @@ public class PlanViewRenderTests
         await plan.SetSelectedOutcomeCommand.ExecuteAsync(PlanOutcome.Stay);
         plan.SelectedRow = plan.AllActions.First(r => r.Action.RelativePath == "Downloads/IMG_20230812_143512.jpg");
         await Until(() => plan.HasImagePreview);
-        Assert.Contains(Visible(window), t => t == "Papierkorb");
-        Assert.Contains(Visible(window), t => t == "Hier lassen");
+        await UntilVisible(window, t => t == "Papierkorb");
+        await UntilVisible(window, t => t == "Hier lassen");
         Frame(window, shots, "02-outcomes.png");
 
         // 3: "Ziel ändern" for the invoice: the folder tree of the library, with the inbox and a new folder.
@@ -87,7 +87,7 @@ public class PlanViewRenderTests
         plan.Confirmation!.AcceptCommand.Execute(null);
         await releasing;
         Assert.DoesNotContain(plan.AllActions, r => r.DecidedByAgent);
-        Assert.Contains(Visible(window), t => t.StartsWith("Freigegeben: ", StringComparison.Ordinal));
+        await UntilVisible(window, t => t.StartsWith("Freigegeben: ", StringComparison.Ordinal));
         Frame(window, shots, "04-released.png");
 
         // 5: before step 1, the summary in the words of the outcomes.
@@ -102,13 +102,13 @@ public class PlanViewRenderTests
         Assert.Contains(plan.AllActions, r => r.Action.State == PlanActionState.Verified);
         var step2 = plan.RemoveSourcesCommand.ExecuteAsync(null);
         await Until(() => plan.Confirmation is not null);
-        Assert.Contains(Visible(window), t => t == "In den Papierkorb");
+        await UntilVisible(window, t => t == "In den Papierkorb");
         Frame(window, shots, "06-confirm-step2.png");
         plan.Confirmation!.AcceptCommand.Execute(null);
         await step2;
         Assert.Contains(plan.AllActions, r => r.Action.State == PlanActionState.Executed);
         await Until(() => plan.HasBinHeld);
-        Assert.Contains(Visible(window), t => t.StartsWith("Im Papierkorb: ", StringComparison.Ordinal));
+        await UntilVisible(window, t => t.StartsWith("Im Papierkorb: ", StringComparison.Ordinal));
         Frame(window, shots, "07-executed.png");
 
         // 6: "Papierkorb leeren" asks first with count and size (#105); declined here, so the undo below still works.
@@ -213,6 +213,18 @@ public class PlanViewRenderTests
         .Where(t => t.IsEffectivelyVisible)
         .Select(t => t.Text ?? string.Join("", t.Inlines?.OfType<Avalonia.Controls.Documents.Run>().Select(r => r.Text) ?? []))
         .ToList();
+
+    /// <summary>Waits for a text: a text on screen can come one round of the dispatcher after the state it shows, so a
+    /// look at once fails now and then on a busy machine (19.12.2026, full test run).</summary>
+    private static async Task UntilVisible(Window window, Func<string, bool> text)
+    {
+        for (var i = 0; i < 500 && !Visible(window).Any(text); i++)
+        {
+            Dispatcher.UIThread.RunJobs();
+            await Task.Delay(10);
+        }
+        Assert.Contains(Visible(window), t => text(t));
+    }
 
     internal static async Task Until(Func<bool> condition)
     {

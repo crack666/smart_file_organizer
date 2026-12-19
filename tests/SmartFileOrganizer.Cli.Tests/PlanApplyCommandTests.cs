@@ -294,6 +294,32 @@ public partial class PlanApplyCommandTests : IDisposable
         Assert.Equal(0, await ScalarAsync("SELECT COUNT(*) FROM library_entries WHERE undone_at IS NULL"));
     }
 
+    /// <summary>
+    /// Issue 13: a second <c>sfo compare</c> after a plan ran ended with a foreign key error, since the entries of the plan
+    /// point at the comparison it replaces. Now they follow: step 2 and the undo work across it.
+    /// </summary>
+    [Fact]
+    public async Task ComparingAgain_BetweenTheStepsOfAPlan_AndAfterTheUndo_Works()
+    {
+        var (job, library) = await PrepareAsync();
+        var plan = (await OkAsync("plan", "create", job)).GetProperty("plan_id").GetInt64().ToString();
+        await OkAsync("plan", "approve", plan, "--all");
+        long BackedUpOf(JsonElement compare) => compare.GetProperty("counts").GetProperty("backed_up").GetInt64();
+        var before = BackedUpOf(await OkAsync("compare", job, "--against", library.ToString()));
+
+        await OkAsync("plan", "apply", plan, "--execute");
+        Assert.Equal(before + 6, BackedUpOf(await OkAsync("compare", job, "--against", library.ToString())));
+
+        var removed = await OkAsync("plan", "apply", plan, "--remove-sources", "--execute");
+        Assert.All(Items(removed), i => Assert.Equal("executed", Str(i, "state")));
+
+        var stored = BackedUp(await OkAsync("findings", job, "--summary"));
+        await OkAsync("plan", "undo", plan, "--execute");
+        Assert.Equal(stored - 6, BackedUp(await OkAsync("findings", job, "--summary")));
+        Assert.Equal(before, BackedUpOf(await OkAsync("compare", job, "--against", library.ToString())));
+        Assert.Equal(0, await ScalarAsync("SELECT COUNT(*) FROM pragma_foreign_key_check"));
+    }
+
     [Fact]
     public async Task ALaterScanOfTheLibrary_ListsEachCopyOnce()
     {

@@ -422,7 +422,7 @@ public static class ControllerCommands
                 if (g.Part is not null) sb.AppendLine(prefix);
                 if (g.Origin is { } origin)
                 {
-                    sb.AppendLine($"     videos: {origin.Text}");
+                    sb.AppendLine($"     origin: {origin.Text}");
                     if (origin.Reasons is { Count: > 0 } reasons)
                         sb.AppendLine($"     because: {string.Join("; ", reasons.Select(r => $"{r.Videos}x {r.Reason}"))}");
                 }
@@ -681,7 +681,7 @@ public static class ControllerCommands
                 var f = result.Folder;
                 sb.AppendLine($"{f.RelativePath} (library job {f.LibraryJobId}): {f.Files} files, {f.Subdirs} subfolders, {ReadFormat.Size(f.Bytes)}"
                               + (f.Sensitive ? $", sensitive [{string.Join(",", f.Markers)}]" : string.Empty));
-                if (f.Origin is { } o) sb.AppendLine($"  videos: {o.Text}");
+                if (f.Origin is { } o) sb.AppendLine($"  origin: {o.Text}");
                 if (f.Description is { } d) sb.AppendLine($"  shows: {d.Text}");
                 foreach (var s in result.Subfolders) sb.AppendLine($"  {s}/");
                 foreach (var x in result.Files)

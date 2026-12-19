@@ -46,7 +46,23 @@ public class FileRepository : IFileRepository
         // no longer exist. They are dropped as a whole; running the comparison again is cheap
         // because checksums are cached by path.
         // Bundles of the job point at file ids too and are dropped the same way; `sfo bundles build` makes them again.
+        // What an executed plan wrote into the library keeps its row and loses the references to what is dropped here.
         const string deleteSql = BundleRepository.DeleteForJobSql + """
+
+            UPDATE library_entries SET comparison_id = NULL
+            WHERE comparison_id IN (
+                SELECT id FROM comparisons WHERE source_job_id = @jobId OR against_job_id = @jobId
+            );
+
+            UPDATE library_entries SET file_node_id = NULL
+            WHERE file_node_id IN (
+                SELECT id FROM file_nodes WHERE job_id = @jobId AND parent_path = @parentPath
+            );
+
+            UPDATE library_entries SET source_file_node_id = NULL
+            WHERE source_file_node_id IN (
+                SELECT id FROM file_nodes WHERE job_id = @jobId AND parent_path = @parentPath
+            );
 
             DELETE FROM comparison_files
             WHERE comparison_id IN (

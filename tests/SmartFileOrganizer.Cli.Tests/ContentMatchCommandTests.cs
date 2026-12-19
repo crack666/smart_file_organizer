@@ -318,7 +318,7 @@ public partial class ContentMatchCommandTests : IDisposable
         Assert.Empty(Candidates(noModel));
         var first = noModel.GetProperty("unconfirmed")[0];
         Assert.Equal("Fotos/Skifahrt 2015", Str(first, "target_relative"));
-        Assert.Contains("the content was not checked (no model)", Str(first, "reason"));
+        Assert.Contains("the content was not checked (no model asked)", Str(first, "reason"));
         Assert.Contains(first.GetProperty("signals").EnumerateArray(), s => Str(s, "signal") == "period" && s.GetProperty("agrees").GetBoolean());
         Assert.NotEqual(JsonValueKind.Null, noModel.GetProperty("new_folder").ValueKind);
 

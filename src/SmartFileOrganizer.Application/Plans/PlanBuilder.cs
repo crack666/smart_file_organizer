@@ -205,7 +205,7 @@ public static class PlanBuilder
                 Files = ids.Count,
                 Bytes = ids.Sum(id => inputs.Files[id].File.Size),
                 Recommended = PlanActionKind.Move,
-                Reason = $"The folder is one whole ({d.Verdict}): it moves as it is, its name stays. {f.Action.Reason}",
+                Reason = $"The folder is one whole ({d.Verdict}): it moves as it is, its name stays. {MoveReason(f, ids)}",
                 UpdatedAt = now
             };
             var (target, library, why) = TargetOf(inputs, f, ids, d.Name, folder: true);
@@ -220,11 +220,23 @@ public static class PlanBuilder
             var file = inputs.Files[id].File;
             var a = FileAction(inputs.Job, f, file, now);
             a.Recommended = PlanActionKind.Move;
-            a.Reason = f.Action.Reason;
+            a.Reason = MoveReason(f, [id]);
             var (target, library, why) = TargetOf(inputs, f, [id], file.Name);
             SetTarget(a, target, library, why);
             yield return a;
         }
+    }
+
+    /// <summary>
+    /// Why these files move: for a finding split by content the place and reason of their own part, so a person reading one
+    /// action does not have to find it in the summary of all parts; else the reason of the finding.
+    /// </summary>
+    private static string MoveReason(Finding f, IReadOnlyList<long> ids)
+    {
+        var parts = ids.Select(id => f.TargetParts.FirstOrDefault(p => p.FileIds.Contains(id))).Distinct().ToList();
+        return parts is [{ } part] && FindingRules.HasPlace(part.Status) && part.RelativePath is { } place
+            ? $"Part of a mixed finding ({part.Label}): move to {place} in library job {part.LibraryJobId}: {part.Reason}"
+            : f.Action.Reason;
     }
 
     private static void SetTarget(PlanAction a, string? target, long? library, string? why)

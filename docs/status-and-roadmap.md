@@ -520,6 +520,22 @@ run by hand on a generated tree against a temp database. No run with a real mode
 - Not measured yet: how well a controlling model decides on a real library; the evaluation corpus scores the rules and
   the local model, not the controller.
 
+### Driven by an agent
+
+_Checked 19.12.2026 on the branch for https://github.com/crack666/smart_file_organizer/issues/13, on generated folders
+(57 and 56 files, two library roots) with a scripted stand-in for the model server: no real model, no real drive._
+
+- [agent-guide.md](agent-guide.md), the same text as the skill `.claude/skills/sfo-tidy-drive`, leads from `doctor` to the
+  plan in front of the person and on to copy, removal and undo. `AgentGuideTests` keeps both texts equal and parses every
+  command line of the guide against the command tree.
+- An agent that knew only the guide (no repository, no docs) got from the request to a plan that put each of the 24
+  files in a fitting place, with one refused call on the way; what it missed went into the guide. No file was changed until the approval, and
+  after copy, removal and undo the tree had the same checksums.
+- Found on the way and fixed: `sfo compare` failed with a foreign key error once a plan of the job had run (and so did
+  scanning a folder of such a job again); the folder above one fully in the library kept an error in every
+  `sfo analyze --against`; the actions of a split finding did not say why their own part goes where it goes.
+- Open: the run on a drive of the person, with the real model.
+
 ### Known limits
 
 - PDFs: embedded text of the first pages up to 6,000 characters, page 1 as

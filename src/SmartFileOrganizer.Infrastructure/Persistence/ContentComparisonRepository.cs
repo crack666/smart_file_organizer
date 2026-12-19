@@ -132,6 +132,14 @@ public class ContentComparisonRepository : IContentComparisonRepository
         await conn.OpenAsync(ct);
         await using var tx = await conn.BeginTransactionAsync(ct);
 
+        // What an executed plan wrote forward (library_entries) points at the comparison replaced here. It moves to the new
+        // one below, so the undo still finds its row and step 2 still knows the plan's own copies
+        // (https://github.com/crack666/smart_file_organizer/issues/13); the reference is checked at the commit.
+        await conn.ExecuteAsync(new CommandDefinition("PRAGMA defer_foreign_keys = ON", transaction: tx, cancellationToken: ct));
+        var replaced = (await conn.QueryAsync<long>(new CommandDefinition(
+            "SELECT id FROM comparisons WHERE source_job_id = @SourceJobId AND against_job_id IS @AgainstJobId",
+            new { header.SourceJobId, header.AgainstJobId }, transaction: tx, cancellationToken: ct))).AsList();
+
         await conn.ExecuteAsync(new CommandDefinition(
             """
             DELETE FROM comparison_files WHERE comparison_id IN (
@@ -172,6 +180,16 @@ public class ContentComparisonRepository : IContentComparisonRepository
                 f.MatchVerifiedAt
             }),
             transaction: tx, cancellationToken: ct));
+
+        // The new comparison has a row for the source file, so an undo sets it back to new instead of removing it.
+        foreach (var old in replaced)
+        {
+            await conn.ExecuteAsync(new CommandDefinition(
+                """
+                UPDATE library_entries SET comparison_id = @id, had_row = 1, prev_state = COALESCE(prev_state, 'new')
+                WHERE comparison_id = @old
+                """, new { id, old }, transaction: tx, cancellationToken: ct));
+        }
 
         await tx.CommitAsync(ct);
         return id;
