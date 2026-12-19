@@ -2193,7 +2193,8 @@ Errors: `plan_not_found` (1), `usage` (2).
 
 ### `sfo plan summary <plan>`
 
-One page: `actions`, `by_kind` (actions, files, bytes), `by_state`, `changed_from_recommendation`,
+One page: `actions`, `by_kind` (actions, files, bytes), `by_state`, `changed_from_recommendation` (actions of another
+kind than recommended; a changed target alone does not count),
 `with_problems`, `sensitive`, `into_managed_area`, per library of the plan the bytes the writing actions need
 there against its free space (`space`: `enough`, `not_enough`, `unknown`), the units (one per finding) with the
 largest first (`--top`, default 10, at most 50), and the notes of the creation (files left out because a library

@@ -827,7 +827,7 @@ public sealed class FindingService
         var worth = sure ? "worth keeping" : "possibly worth keeping";
         var title = $"{n} ({FindingRules.Size(files.Sum(x => x.File.Size))}) {worth} among noise: {unit.Label}";
         var reason = $"{n} of the {unitFiles} in {unit.Rel} {(files.Count == 1 ? "is" : "are")} {worth} by {Bases(files)}, "
-                     + $"but {(files.Count == 1 ? "lies" : "lie")} in {unit.Noise}, a place whose other files have no value.";
+                     + $"but {(files.Count == 1 ? "lies" : "lie")} in {unit.Noise}, a place whose files usually have no value.";
         var finding = NewFinding(job, FindingKind.InNoise, $"|{group}" + (sure ? "|sure" : "|unsure"), unit, files, certainty, title, reason,
             new FindingAction(PlanActionKind.Move,
                 "Worth keeping in a place without value: move it to a place of its own before the rest is cleaned up."),

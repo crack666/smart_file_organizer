@@ -508,6 +508,9 @@ public partial class FindingTargetsCommandTests : IDisposable
         Assert.Equal(7, actions.Count);
         var skiFolder = Path.Combine(_library, "Fotos", "Skifahrt 2015");
         Assert.Equal(4, actions.Count(a => Str(a, "kind") == "move" && Path.GetDirectoryName(Str(a, "target")) == skiFolder));
+        // Each action says why its own part goes there, not what happens to all parts (issue 13).
+        Assert.All(actions.Where(a => Path.GetDirectoryName(Str(a, "target")) == skiFolder),
+            a => Assert.Contains($"move to Fotos/Skifahrt 2015 in library job {library}: {Str(ski, "reason")}", Str(a, "reason")));
         Assert.DoesNotContain(actions, a => a.GetProperty("target").ValueKind == JsonValueKind.String
                                             && Str(a, "target").Contains("_1500", StringComparison.Ordinal)
                                             && Path.GetDirectoryName(Str(a, "target")) == skiFolder);

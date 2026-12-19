@@ -129,7 +129,7 @@ fit about equally well and a person decides. The runner-up may lie in another li
 Every proposal carries `reason`, one sentence a person can check, built from the agreeing
 signals, plus the full `signals` list. A checked candidate names both descriptions
 ("the content fits: snowy slope, skiing, holiday; the folder shows ..."); an unchecked one says
-why not ("the content was not checked (no model)").
+why not ("the content was not checked (no model asked)").
 
 ## Content check
 

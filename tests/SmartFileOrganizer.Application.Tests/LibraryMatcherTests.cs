@@ -78,7 +78,7 @@ public class LibraryMatcherTests
         var byTime = LibraryMatcher.Match(map, unit, Options, 3, LibraryWords.Default);
         Assert.Empty(byTime.Candidates);
         Assert.Equal("Fotos/Skifahrt 2015", byTime.Unconfirmed![0].Target.RelativePath);
-        Assert.Contains("the content was not checked (no model)", byTime.Unconfirmed[0].Reason);
+        Assert.Contains("the content was not checked (no model asked)", byTime.Unconfirmed[0].Reason);
         Assert.Equal("Fotos", byTime.NewFolder!.Parent.RelativePath);
         Assert.Contains("Fotos/Skifahrt 2015 fits by time, name or kind of files only, and no content confirms it", byTime.NewFolder.Reason);
 
