@@ -347,7 +347,11 @@ public class DirectoryPreAssessmentService
 
     private async Task<DirectoryVerdict> StoreFromSubdirectoriesAsync(PreparedDirectory p, JobTree tree, CancellationToken ct)
     {
-        var childVerdicts = p.Children.Select(c => tree.Get(c.Id)).ToList();
+        // A subfolder left out because the library holds all of it never gets a verdict: waiting for it would leave an
+        // error on this folder in every run (https://github.com/crack666/smart_file_organizer/issues/13).
+        var children = p.Children.Where(c => c.AnalysisSkip is null || tree.HasVerdict(c.Id)).ToList();
+        if (children.Count == 0) children = p.Children.ToList();
+        var childVerdicts = children.Select(c => tree.Get(c.Id)).ToList();
         var verdict = DirectoryVerdictRules.EvaluateFromSubdirectories(p.Directory, p.Profile, childVerdicts);
 
         await _verdictRepo.UpsertAsync(verdict, ct);

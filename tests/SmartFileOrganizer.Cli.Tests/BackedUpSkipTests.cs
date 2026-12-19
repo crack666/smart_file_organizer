@@ -86,6 +86,9 @@ public class BackedUpSkipTests : IDisposable
         Assert.True(classification.GetProperty("skipped").GetInt64() >= 3);
         Assert.Equal(1, phases.GetProperty("pre_assessment").GetProperty("backed_up").GetInt64());
         Assert.Equal(0, phases.GetProperty("pre_assessment").GetProperty("pending").GetInt64());
+        // The folder above is judged from the others; it does not wait for the one left out (issue 13).
+        Assert.Equal(0, phases.GetProperty("pre_assessment").GetProperty("errors").GetInt64());
+        Assert.Equal(["mixed"], Names("SELECT v.verdict FROM directory_verdicts v JOIN directory_nodes d ON d.id = v.directory_node_id WHERE d.depth = 0"));
         Assert.Equal(1, phases.GetProperty("summary").GetProperty("backed_up").GetInt64());
         Assert.Equal(0, phases.GetProperty("summary").GetProperty("pending").GetInt64());
     }
