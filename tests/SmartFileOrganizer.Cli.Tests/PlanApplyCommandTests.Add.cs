@@ -132,6 +132,20 @@ public partial class PlanApplyCommandTests
         Assert.Equal("plan_not_found", (await SfoAsync("plan", "add", "999", "--backed-up")).ErrorCode());
     }
 
+    [Fact]
+    public async Task Add_TakesNothingFromAManagedArea()
+    {
+        WriteCopies();
+        var (job, _) = await PrepareAsync();
+        var plan = (await OkAsync("plan", "create", job)).GetProperty("plan_id").GetInt64().ToString();
+        _managed.AddRange([Path.Combine(_tree, "Kopie"), Path.Combine(_tree, "Downloads")]);
+
+        var added = await OkAsync("plan", "add", plan, "--backed-up", "--disposable");
+        Assert.Equal(("source_in_managed_area", "source_in_managed_area"),
+            (SkipReason(added, "Kopie/IMG_1.jpg"), SkipReason(added, "Downloads/setup_tool_1.2.exe")));
+        Assert.DoesNotContain(await ActionsAsync(plan), a => Str(a, "finding_kind") == "none");
+    }
+
     private static string? SkipReason(JsonElement added, string path) =>
         Assert.Single(Strings(added.GetProperty("skipped_files").EnumerateArray().Single(s => Str(s, "relative_path") == path), "reasons"));
 

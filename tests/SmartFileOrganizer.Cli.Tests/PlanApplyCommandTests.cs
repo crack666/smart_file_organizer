@@ -25,6 +25,7 @@ public partial class PlanApplyCommandTests : IDisposable
     private readonly string _profile;
     private readonly List<TruthDirectoryEntry> _dirs = [new(".", "mixed")];
     private readonly List<TruthFileEntry> _files = [];
+    private readonly List<string> _managed = [];
     private Action<string, string>? _hook;
 
     public PlanApplyCommandTests()
@@ -721,6 +722,7 @@ public partial class PlanApplyCommandTests : IDisposable
         ConfigureServices = s =>
         {
             s.AddSingleton<IProtectedPlaces>(new FixedPlaces(_profile));
+            if (_managed.Count > 0) s.AddSingleton(new PlanOptions { ManagedAreas = _managed });
             s.AddSingleton(new PlanExecutionHooks { At = (point, path) => _hook?.Invoke(point, path) });
         }
     };
