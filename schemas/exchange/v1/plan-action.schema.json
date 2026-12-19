@@ -41,7 +41,7 @@
     },
     "finding_key": {
       "type": "string",
-      "description": "Key of the finding in findings.jsonl the action comes from."
+      "description": "Key of the finding in findings.jsonl the action comes from; 'added-backed_up' or 'added-disposable' for an action of 'sfo plan add' (finding_kind 'none', since 1.3)."
     },
     "finding_kind": {
       "$ref": "#/$defs/FindingKind"
@@ -169,6 +169,10 @@
         {
           "const": "duplicate",
           "description": "Files with exactly the same content at several places of the source."
+        },
+        {
+          "const": "none",
+          "description": "The action comes from no finding: 'sfo plan add' put the file into the plan. Since 1.3."
         }
       ]
     },

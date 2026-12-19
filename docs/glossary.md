@@ -849,7 +849,7 @@ nothing yet", which had been stale since the execution step.
 | `copy` | Copy to the target; the original stays. Never recommended for documents. |
 | `quarantine` | Move to a quarantine folder from which it can be restored. |
 | `delete_source` | Remove the original, because the same content is already in the library. |
-| `discard` | Clutter: the original goes into the hold folder of its source (step 2), nothing is copied anywhere; needs no target and no library. `sfo plan undo` puts it back, only `sfo plan purge` removes it for good. Never recommended by a finding; set by a person or an agent (a sensitive file only by a person). Since 14.11.2026 (https://github.com/crack666/smart_file_organizer/issues/105). |
+| `discard` | Clutter: the original goes into the hold folder of its source (step 2), nothing is copied anywhere; needs no target and no library. `sfo plan undo` puts it back, only `sfo plan purge` removes it for good. Never recommended by a finding; set by a person or an agent, or added by `sfo plan add --disposable` (a sensitive file only by a person). Since 14.11.2026 (https://github.com/crack666/smart_file_organizer/issues/105). |
 | `leave` | Leave it where it is. Always the recommendation for sensitive files. |
 
 ### Content check of a target (`TargetContentCheck`)
@@ -870,8 +870,8 @@ https://github.com/crack666/smart_file_organizer/issues/83). Stored per finding 
 
 | Code | Meaning |
 |---|---|
-| `existing_folder` | An existing folder of a library is the target. |
-| `new_folder` | No existing folder fits; a new folder in the style of the library, with a complete name, is the target. |
+| `existing_folder` | An existing folder of a library is the target: the files, or a folder that moves whole, go into it. |
+| `new_folder` | The target is a folder that does not exist yet: in the style of the library with a complete name, or a named folder that goes under its own name into an existing one (until 19.12.2026 the second was `existing_folder`, https://github.com/crack666/smart_file_organizer/issues/137). |
 | `not_matched` | No stored match fits the finding as it is now: never matched, or its files, their descriptions or the libraries changed. Not stored. |
 | `no_fitting_folder` | No folder of any library fits, and no complete name for a new one was found. |
 | `content_unclear` | No folder fits by time, name or kind of files, and the files are not described, so their content cannot choose one. |
@@ -907,11 +907,10 @@ whole call: nothing of it is stored (Issue 95).
 | `library_ambiguous` | Several libraries could hold the target and none was named (`--library`). |
 | `outside_library` | The target lies outside every library root of the comparison, or is a library root itself. |
 | `target_protected` | The target lies in the user profile, on the system drive or in a place of `Plan:ProtectedPlaces`. |
-| `invalid_path` | The path cannot be a folder: empty, `..`, characters a folder name cannot have, or a name of dots or spaces only. |
+| `invalid_path` | The path cannot be a folder: empty, `..`, characters a folder name cannot have, a name of dots or spaces only, or a level that is a file. |
 | `folder_missing` | `existing_folder` and `new_folder` need `--folder`. |
 | `folder_not_found` | `existing_folder` names a folder the scan of the library does not hold. |
 | `folder_exists` | `new_folder` names a folder that exists already; use `existing_folder`. |
-| `parent_not_found` | `new_folder` names a folder whose parent is no folder of the library: one new level at a time. |
 | `status_invalid` | Not a status a decision can set: `existing_folder`, `new_folder`, `inbox` or `no_target`. |
 | `reason_missing` | No reason was given; every decision carries one. |
 
@@ -1047,7 +1046,7 @@ execution (https://github.com/crack666/smart_file_organizer/issues/12, `sfo plan
 |---|---|
 | `rule` | The rules of `sfo plan create`, from accepted findings and stored decisions. |
 | `model` | A model answer taken over as it was. |
-| `agent` | A steering agent, through `sfo plan set` or `sfo plan import` with `--by agent`. |
+| `agent` | A steering agent, through `sfo plan set`, `sfo plan import` or `sfo plan add` with `--by agent`. |
 | `human` | A person. |
 
 ### The plan view: outcomes and release
@@ -1068,6 +1067,20 @@ and offered "Bestätigen", "Ablehnen" and "Als Ballast".
 
 "Löschen" in the sense of deleting for good is only `sfo plan purge`, in the GUI "Papierkorb leeren" (since 14.11.2026,
 #105; until then the GUI did not offer it).
+
+### Why `sfo plan add` left a file out (`PlanAddSkip`)
+
+`reasons` of a skipped file of `sfo plan add` (https://github.com/crack666/smart_file_organizer/issues/136); a
+problem code (`PlanProblem`, below) can stand there as well.
+
+| Code | Meaning |
+|---|---|
+| `sensitive` | A marked file. It is never added, also when a library holds it; a person decides it one by one in its `sensitive` finding. |
+| `in_plan` | An action of the plan is about the file already, or about a folder above it. |
+| `unsure` | It counts as disposable, but only `uncertain`. |
+| `source_missing` | The file is no longer where the scan saw it. |
+| `target_missing` | The copy in the library is no longer where the comparison saw it. |
+| `part_of_whole` | It lies in a folder judged as one whole (`unit`, `system`) of which other files stay: a program without some of its files is broken. |
 
 ### Source of an action (`PlanSourceKind`)
 

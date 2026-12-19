@@ -131,8 +131,10 @@ public static class ControllerCommands
         string? NotMatched,
         OriginView? Origin = null);
 
-    public sealed record StoredTargetView(string Status, string? DecidedBy, long? LibraryJobId, string? RelativePath);
+    public sealed record StoredTargetView(string Status, string? DecidedBy, long? LibraryJobId, string? RelativePath, string? DestinationRelative);
 
+    /// <param name="UnitName">The name of the folder the finding is about; null for loose files, which have none (Issue 137).</param>
+    /// <param name="KeepWhole">The plan moves the folder as one, under <paramref name="UnitName"/>, when everything in it is accepted (Issue 137).</param>
     public sealed record CandidateItemView(
         string Key,
         string Kind,
@@ -144,7 +146,7 @@ public static class ControllerCommands
         long Bytes,
         IReadOnlyDictionary<string, long> ByFileType,
         PeriodView? Period,
-        string UnitName,
+        string? UnitName,
         bool KeepWhole,
         IReadOnlyList<string> Examples,
         IReadOnlyList<SensitiveFileView> SensitiveFiles,
@@ -189,8 +191,11 @@ public static class ControllerCommands
         bool Truncated,
         IReadOnlyList<CandidateItemView> Items);
 
+    /// <param name="DestinationRelative">Where the plan puts the files: <paramref name="RelativePath"/>, with the own name of a folder that moves whole.</param>
+    /// <param name="Creates">The folders up to <paramref name="RelativePath"/> the library scan does not hold yet, topmost first; a typing error in an upper folder shows here.</param>
     public sealed record PlaceItemView(
-        string Key, int? Part, string? Status, long? LibraryJobId, string? Path, string? RelativePath, string? Reason, bool Withdrawn, string DecidedBy);
+        string Key, int? Part, string? Status, long? LibraryJobId, string? Path, string? RelativePath, string? DestinationRelative,
+        IReadOnlyList<string> Creates, string? Reason, bool Withdrawn, string DecidedBy);
 
     public sealed record PlaceResult(long JobId, int Stored, int Withdrawn, IReadOnlyList<PlaceItemView> Items);
 
@@ -379,10 +384,11 @@ public static class ControllerCommands
         return new CandidateItemView(
             f.Key, f.Kind.ToCode(), f.State.ToCode(), f.Title, f.RelativePath, f.BundleKind.ToCode(), f.Files, f.Bytes, f.ByFileType,
             f.Period is { } period ? new PeriodView(BundlesCommand.Local(period.From), BundlesCommand.Local(period.To), period.Source.ToCode()) : null,
-            u.Unit.Name, u.Unit.KeepWhole, item.Examples,
+            f.MovesAs ?? (u.Unit.KeepWhole ? u.Unit.Name : null), f.MovesAs is not null, item.Examples,
             item.SensitiveFiles.Select(s => new SensitiveFileView(s.RelativePath, SensitiveMarkerNames.ToTokens(s.Markers))).ToList(),
             f.TargetStatus is { } status && status != FindingTargetStatus.NotMatched
-                ? new StoredTargetView(status.ToCode(), f.TargetDecidedBy.ToCode(), f.Target?.LibraryJobId, f.Target?.RelativePath)
+                ? new StoredTargetView(status.ToCode(), f.TargetDecidedBy.ToCode(), f.Target?.LibraryJobId, f.Target?.RelativePath,
+                    FindingRules.DestinationOf(f.MovesAs, f.Target?.RelativePath))
                 : null,
             u.Excluded, u.Split, groups);
     }
@@ -464,7 +470,7 @@ public static class ControllerCommands
         };
         var folder = new Option<string?>("--folder")
         {
-            Description = "existing_folder: a folder of the library; new_folder: the folder to create, directly below an existing one. Relative to the library root (with /) or a full path.",
+            Description = "existing_folder: a folder of the library; new_folder: the folder to create; missing folders above it are created too. Relative to the library root (with /) or a full path.",
             HelpName = "path"
         };
         var part = new Option<int?>("--part")
@@ -538,11 +544,13 @@ public static class ControllerCommands
             }
 
             var result = new PlaceResult(run.Job.Id, run.Items.Count(i => !i.Withdrawn), run.Items.Count(i => i.Withdrawn),
-                run.Items.Select(i => new PlaceItemView(i.Key, i.Part, i.Status.ToCode(), i.LibraryJobId, i.Path, i.RelativePath, i.Reason,
+                run.Items.Select(i => new PlaceItemView(i.Key, i.Part, i.Status.ToCode(), i.LibraryJobId, i.Path, i.RelativePath,
+                    i.DestinationRelative, i.Creates ?? [], i.Reason,
                     i.Withdrawn, TargetDecidedBy.Controller.ToCode())).ToList());
             return CommandOutcome.Success(result, () => string.Join(Environment.NewLine, result.Items.Select(i =>
                 i.Withdrawn ? $"{i.Key}: withdrawn"
-                : $"{i.Key}{(i.Part is { } n ? $" part {n}" : string.Empty)}: {i.Status}{(i.Path is { } target ? " -> " + target : string.Empty)}")));
+                : $"{i.Key}{(i.Part is { } n ? $" part {n}" : string.Empty)}: {i.Status}{(i.Path is { } target ? " -> " + target : string.Empty)}"
+                  + (i.Creates.Count > 0 ? $" (creates {string.Join(", ", i.Creates)})" : string.Empty))));
         });
         return command;
     }

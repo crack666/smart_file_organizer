@@ -229,6 +229,39 @@ public class SchemaMigrationTests : IDisposable
         Assert.Equal(0, await conn.ExecuteScalarAsync<long>("SELECT COUNT(*) FROM plan_steps"));
     }
 
+    /// <summary>
+    /// The step of <c>sfo plan add</c> rebuilds <c>plan_actions</c> for actions without a finding; stored actions and their
+    /// journal stay (https://github.com/crack666/smart_file_organizer/issues/136).
+    /// </summary>
+    [Fact]
+    public async Task AddedActionsStep_AllowsNoFinding_AndKeepsActionsAndTheirJournal()
+    {
+        var step = SchemaMigrator.BuiltIn.Single(m => m.Description == "Plan actions without a finding").Version;
+        await using var conn = Open();
+        await new SchemaMigrator(SchemaMigrator.BuiltIn.Where(m => m.Version < step), NullLogger.Instance).MigrateAsync(conn);
+        await conn.ExecuteAsync("""
+            INSERT INTO scan_jobs (root_path, status, created_at) VALUES ('/old', 3, '2026-12-01T00:00:00Z');
+            INSERT INTO plans (job_id, created_at, libraries, notes) VALUES (1, '2026-12-01T00:00:00Z', '[]', '[]');
+            INSERT INTO plan_actions (plan_id, finding_key, finding_kind, unit, source_kind, source_path, relative_path,
+                files, bytes, kind, recommended, reason, note, origin, state, sensitive, decided_by, updated_at)
+            VALUES (1, 'k1', 'duplicate', 'u', 'file', '/old/a.tmp', 'a.tmp', 1, 5, 'discard', 'move', 'r', 'n', 'human', 'executed', 1,
+                    'human', '2026-12-01T00:00:00Z');
+            INSERT INTO plan_steps (plan_id, action_id, kind, state, source_path, hold_path, bytes, hash, started_at)
+            VALUES (1, 1, 'hold', 'done', '/old/a.tmp', '/old/.sfo-hold/a.tmp', 5, 'abc', '2026-12-01T00:00:00Z');
+            """);
+        const string all = "SELECT group_concat(quote(id) || quote(finding_key) || quote(finding_kind) || quote(kind) || quote(recommended) "
+                           + "|| quote(note) || quote(state) || quote(sensitive) || quote(decided_by) || quote(updated_at)) FROM plan_actions";
+        var before = await conn.ExecuteScalarAsync<string>(all);
+
+        await new SchemaMigrator(SchemaMigrator.BuiltIn, NullLogger.Instance).MigrateAsync(conn);
+
+        Assert.Equal(before, await conn.ExecuteScalarAsync<string>(all));
+        Assert.Equal(1, await conn.ExecuteScalarAsync<long>("SELECT COUNT(*) FROM plan_steps WHERE action_id = 1"));
+        await conn.ExecuteAsync("UPDATE plan_actions SET finding_kind = 'none' WHERE id = 1");
+        await Assert.ThrowsAsync<SqliteException>(() => conn.ExecuteAsync("UPDATE plan_actions SET finding_kind = 'other' WHERE id = 1"));
+        Assert.Equal(0, await conn.ExecuteScalarAsync<long>("SELECT COUNT(*) FROM pragma_foreign_key_check"));
+    }
+
     [Fact]
     public void DuplicateVersions_AreRejected()
     {

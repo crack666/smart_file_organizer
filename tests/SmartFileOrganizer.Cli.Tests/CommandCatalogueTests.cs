@@ -300,6 +300,7 @@ public class CommandCatalogueTests : IDisposable
         var plan = Id(await CallAsync("plan create", job, "--against", lib), "plan_id");
         var shown = await CallAsync("plan show", plan);
         await CallAsync("plan summary", plan);
+        await CallAsync("plan add", plan, "--backed-up", "--disposable");
         var actions = shown.GetProperty("items").EnumerateArray().Select(a => Id(a, "id")).ToList();
         Assert.NotEmpty(actions);
         await CallAsync("plan set", plan, actions[0], "--reason", "checked by the test");

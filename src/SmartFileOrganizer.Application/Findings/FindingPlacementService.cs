@@ -35,15 +35,18 @@ public sealed class PlacementRefusedException(IReadOnlyList<PlacementRefusal> re
 }
 
 /// <summary>A stored decision.</summary>
+/// <param name="DestinationRelative">Where the plan puts the files (<see cref="FindingRules.DestinationOf"/>).</param>
+/// <param name="Creates">The folders of the target the library scan does not hold yet, topmost first.</param>
 public sealed record PlacementResult(
-    string Key, int? Part, FindingTargetStatus? Status, long? LibraryJobId, string? Path, string? RelativePath, string? Reason, bool Withdrawn);
+    string Key, int? Part, FindingTargetStatus? Status, long? LibraryJobId, string? Path, string? RelativePath, string? Reason, bool Withdrawn,
+    string? DestinationRelative = null, IReadOnlyList<string>? Creates = null);
 
 /// <summary>The answer of <c>sfo findings place</c>.</summary>
 public sealed record PlacementRun(ScanJob Job, IReadOnlyList<PlacementResult> Items);
 
 /// <summary>
 /// Stores the decisions of the controller (https://github.com/crack666/smart_file_organizer/issues/95): per finding, or per
-/// part of a finding split by content, an existing folder, a new folder below an existing one, the inbox of a library, or
+/// part of a finding split by content, an existing folder, a new folder, the inbox of a library, or
 /// no target, with the reason; <c>decided_by</c> <c>controller</c>. Every decision is checked as a plan target is: it lies
 /// below a root of the libraries of the comparison, never in a protected place, and the path can be a folder. One refused
 /// decision refuses the whole call: nothing is stored. A later <c>sfo findings targets</c> keeps the decisions. Nothing on
@@ -228,7 +231,9 @@ public sealed class FindingPlacementService
                 };
             }
             remove.Remove(r.Key);
-            results.Add(new PlacementResult(r.Key, r.Part, status, library?.Job.Id, path, relative, reason, Withdrawn: false));
+            results.Add(new PlacementResult(r.Key, r.Part, status, library?.Job.Id, path, relative, reason, Withdrawn: false,
+                FindingRules.DestinationOf(r.Part is null ? finding!.MovesAs : null, relative),
+                library is { } home && relative is not null ? Missing(home.Map, relative) : []));
         }
 
         if (refused.Count > 0)
@@ -325,7 +330,18 @@ public sealed class FindingPlacementService
         return (library, string.Join('/', parts));
     }
 
-    /// <summary>An existing folder must be one of the scan; a new one must not exist yet and must lie directly below one.</summary>
+    /// <summary>The folders from the root down to <paramref name="relative"/> that the scan of the library does not hold.</summary>
+    private static List<string> Missing(LibraryMap map, string relative)
+    {
+        var parts = relative.Split('/');
+        return Enumerable.Range(1, parts.Length).Select(n => string.Join('/', parts.Take(n)))
+            .Where(p => !map.ByRelativePath.ContainsKey(p)).ToList();
+    }
+
+    /// <summary>
+    /// An existing folder must be one of the scan; a new one must not exist yet. The folders above a new one may be missing
+    /// too (a year and an occasion in it), as in <c>sfo plan import</c> (Issue 137; until 19.12.2026 the one above had to exist).
+    /// </summary>
     private static void CheckFolder(FindingTargetStatus status, (ScanJob Job, LibraryMap Map) library, string relative, string path,
         Action<PlacementProblem, string> refuse)
     {
@@ -339,9 +355,8 @@ public sealed class FindingPlacementService
             {
                 if (map.ByRelativePath.ContainsKey(relative) || Directory.Exists(path))
                     refuse(PlacementProblem.FolderExists, $"{relative} exists already in library {library.Job.Id}; decide existing_folder");
-                var cut = relative.LastIndexOf('/');
-                if (cut > 0 && !map.ByRelativePath.ContainsKey(relative[..cut]))
-                    refuse(PlacementProblem.ParentNotFound, $"{relative[..cut]} is no folder of library {library.Job.Id}; a new folder goes directly below an existing one");
+                if (Missing(map, relative).FirstOrDefault(p => File.Exists(PlanChecks.Join(library.Job.RootPath, p))) is { } taken)
+                    refuse(PlacementProblem.InvalidPath, $"{taken} is a file in library {library.Job.Id}, so it cannot be a folder");
                 break;
             }
         }

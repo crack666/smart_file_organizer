@@ -104,8 +104,8 @@ sfo findings <job> --json
 Start with `overview` of the summary: how many files are worth keeping and not in the library, already there,
 disposable, sensitive. `storage` says whether the library has room. A finding is a group of files with one
 reason and a recommended action; `section` `unsure` ones need your eye. `findings targets` stores a first proposal of
-the rules, made without a model and often only from period and kind of files: you check it in step 5. `existing_folder`
-there can also mean a new subfolder in an existing folder, and "no model asked" does not mean that the model was missing.
+the rules, made without a model and often only from period and kind of files: you check it in step 5.
+`destination_relative` is the folder the files end up in. "No model asked" does not mean that the model was missing.
 
 Look closer only where a finding leaves a question:
 
@@ -130,10 +130,12 @@ finding lists what its files show (`described`) and the folders that could fit, 
 - A fit needs something concrete in common: the same occasion, place, people, issuer, or the same series of files. "Both
   are winter photos" is not enough, and neither is the same year.
 - A new folder is named like its neighbours, after what the files show, never after a file name such as `IMG_0815`.
-- A new folder lies directly below an existing one (`parent_not_found` otherwise). For two new levels, a year and an
-  occasion in it, record the year here and put the occasion into the target of the action in step 6.
+- A new folder may lie in folders that are new as well, a year and an occasion in it (`Photos/2022/New Year's Eve`). The
+  answer lists them in `creates`; a folder there that you took for an existing one is a typing error.
 - `keep_whole` true: the folder goes under its own name, so name the folder it goes **into**. "Christening 2013" with
   `"folder": "Photos/2013"` ends up in `Photos/2013/Christening 2013`; that may be a `new_folder` too.
+- `keep_whole` false: the files lie directly in the folder you name, also when they come from a named folder
+  (`unit_name`) of which a part stays. To keep that name, put it into `folder`.
 - In doubt take the inbox of the library (`inbox`, the folder `_Inbox/<name of the source>` below its root) or leave the
   files (`no_target`). A wrong folder hides them.
 - Check the proposals of the rules too (`stored`) and record your own where they do not convince you.
@@ -156,7 +158,8 @@ sfo findings place <job> --file decisions.json --json
 ```
 
 `folder` is relative to the library root. `part` is the number from `candidates`, counted from 0; leave it out for a
-finding that is not split. `placement_refused` stores nothing: correct the named `problems` and send the file again.
+finding that is not split. Check `destination_relative` in the answer: there the files end up. `placement_refused`
+stores nothing: correct the named `problems` and send the file again.
 
 ### 6. Make the plan
 
@@ -197,24 +200,33 @@ sfo plan import <plan> changes.json --by agent --json
 corrections stay with the plan you have.
 
 A plan holds only files of accepted findings. What the library holds already (`backed_up`) and what is disposable is
-usually in no finding: those files stay on the source, and you cannot add them to the plan. Name them to the person
-with their number; `sfo compare <job> --against <lib> --files backed_up --json` lists the first, with the place of the
-copy.
+usually in no finding and stays on the source. `sfo compare <job> --against <lib> --files backed_up --json` lists the
+first, with the place of the copy. When the person wants the source tidied to the end, propose those files as well:
+
+```bash
+sfo plan add <plan> --backed-up --disposable --by agent --json
+```
+
+They come in as proposals (`finding_kind` `none`): `delete_source` for what the library holds, `discard` for clutter.
+With `--under "<folder>"` only one folder. `skipped` counts what was left out and why: a sensitive file is never added,
+nor one whose copy is gone. Put both groups in front of the person as lines of their own, and say of the clutter that
+no copy exists.
 
 ### 7. Put it in front of the person
 
 Short, in their language, with names instead of codes and ids. The person decides per group, not per file:
 
-> **E:\Old stick** (30 files, 1.2 MB). I suggest moving 21:
+> **E:\Old stick** (30 files, 1.2 MB). I suggest moving 21 and taking 6 away:
 >
 > | # | What | Where to | Why |
 > |---|---|---|---|
 > | 1 | 12 photos, folder "Croatia 2021" | Photos/Croatia 2021 (new) | a trip like its neighbours |
 > | 2 | 5 ski photos from "New folder" | Photos/Ski trip 2015 | same trip, the day after |
 > | 3 | 4 garden photos from "New folder" | _Inbox | **unsure:** no occasion to be seen |
+> | 4 | 6 photos in "Backup" | away | your library has the same files already |
 >
 > **Yours to decide:** "Passwords.txt" holds access data; it stays where it is.
-> **Stays on the stick:** 6 photos in "Backup" that your library has already, a shopping list and a temporary file.
+> **Stays on the stick:** a shopping list and a temporary file.
 > Nothing has been changed yet. If you agree I copy and check first; the originals stay until you say so again.
 > All of it, only some numbers, or something different?
 

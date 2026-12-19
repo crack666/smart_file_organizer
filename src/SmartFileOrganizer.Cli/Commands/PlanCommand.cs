@@ -46,7 +46,7 @@ public static class PlanCommand
         public static ActionView From(PlanActionStatus s)
         {
             var a = s.Action;
-            return new ActionView(a.Id, a.FindingKey, a.FindingKind.ToCode(), a.Unit, a.SourceKind.ToCode(), a.SourcePath,
+            return new ActionView(a.Id, a.FindingKey, a.FindingKindCode, a.Unit, a.SourceKind.ToCode(), a.SourcePath,
                 a.RelativePath, a.Files, a.Bytes, a.Kind.ToCode(), a.Recommended.ToCode(), a.TargetPath, a.LibraryJobId,
                 a.Reason, a.Note, a.Origin.ToCode(), a.State.ToCode(), a.Sensitive, a.SingleDecision, s.IntoManagedArea,
                 s.Problems.Select(p => p.ToCode()).ToList(), a.DecidedBy.ToCode(), a.DecidedAt);
@@ -107,7 +107,15 @@ public static class PlanCommand
     public sealed record DecisionResult(long PlanId, string State, IReadOnlyList<long> Changed, IReadOnlyList<SkippedView> Skipped,
         IReadOnlyDictionary<string, long> ByState);
 
+    public sealed record AddSkippedView(string RelativePath, IReadOnlyList<string> Reasons);
+
+    /// <summary>The answer of <c>sfo plan add</c>; <c>SkippedFiles</c> lists the first <see cref="MaxSkippedListed"/>.</summary>
+    public sealed record AddResult(long PlanId, IReadOnlyDictionary<string, Tally> Added, long SkippedTotal,
+        IReadOnlyDictionary<string, long> Skipped, IReadOnlyList<AddSkippedView> SkippedFiles);
+
     public const int DefaultTopUnits = 10;
+
+    public const int MaxSkippedListed = 50;
 
     public static Command Create(CliHost host, GlobalOptions globals)
     {
@@ -116,6 +124,7 @@ public static class PlanCommand
         command.Subcommands.Add(CreateCreate(host, globals));
         command.Subcommands.Add(CreateShow(host, globals));
         command.Subcommands.Add(CreateSummary(host, globals));
+        command.Subcommands.Add(CreateAdd(host, globals));
         command.Subcommands.Add(CreateSet(host, globals));
         command.Subcommands.Add(CreateImport(host, globals));
         command.Subcommands.Add(CreateDecision(host, globals, "approve", approve: true,
@@ -388,6 +397,65 @@ public static class PlanCommand
         return command;
     }
 
+    // ------------------------------------------------------------------ add
+
+    private static Command CreateAdd(CliHost host, GlobalOptions globals)
+    {
+        var plan = PlanArgument();
+        var backedUp = new Option<bool>("--backed-up")
+        {
+            Description = "Files a library of the plan holds with the same content: delete_source, with the place in the library."
+        };
+        var disposable = new Option<bool>("--disposable")
+        {
+            Description = "Files that are disposable, certain or likely: discard (delete_source where a library holds the content)."
+        };
+        var under = new Option<string?>("--under")
+        {
+            Description = "Only files at or below this folder (full path, or relative to the job root).",
+            HelpName = "path"
+        };
+        var by = ByOption("adds them");
+        var command = new Command("add",
+            "Add files that are in no accepted finding to a plan, as proposals to confirm. Changes no file; sensitive files are never added.")
+        {
+            plan, backedUp, disposable, under, by
+        };
+        CommandRunner.SetHandler(command, host, globals, async (ctx, ct) =>
+        {
+            var p = ctx.ParseResult;
+            var options = new PlanAddOptions(p.GetValue(backedUp), p.GetValue(disposable), p.GetValue(under));
+            if (!options.BackedUp && !options.Disposable)
+                throw new CliFailureException(ExitCodes.Usage, ErrorCodes.Usage, "Name what to add: --backed-up, --disposable or both.");
+            var services = await ctx.GetServicesAsync(ct);
+            var origin = VerdictCodes.ParseNullable<PlanActionOrigin>(p.GetValue(by))!.Value;
+            var r = await Run(() => services.GetRequiredService<PlanService>().AddAsync(p.GetValue(plan), options, origin, ct));
+            var result = new AddResult(r.State.Plan.Id,
+                new[] { PlanActionKind.DeleteSource, PlanActionKind.Discard }.ToDictionary(k => k.ToCode(), k =>
+                {
+                    var of = r.Added.Where(a => a.Kind == k).ToList();
+                    return new Tally(of.Count, of.Sum(a => a.Files), of.Sum(a => a.Bytes));
+                }),
+                r.Skipped.Count,
+                r.Skipped.SelectMany(s => s.Reasons).GroupBy(x => x, StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal)
+                    .ToDictionary(g => g.Key, g => (long)g.Count()),
+                r.Skipped.Take(MaxSkippedListed).Select(s => new AddSkippedView(s.RelativePath, s.Reasons)).ToList());
+            return CommandOutcome.Success(result, () =>
+            {
+                var sb = new StringBuilder();
+                sb.AppendLine($"Plan {result.PlanId}: {r.Added.Count} actions added, proposed; nothing on disk changed");
+                foreach (var (kind, t) in result.Added.Where(k => k.Value.Actions > 0))
+                    sb.AppendLine($"  {kind,-14} {t.Actions,6} actions {ReadFormat.Size(t.Bytes),10}");
+                if (result.SkippedTotal > 0)
+                    sb.AppendLine($"  not added: {result.SkippedTotal} files ({string.Join(", ", result.Skipped.Select(s => $"{s.Key} {s.Value}"))})");
+                foreach (var s in result.SkippedFiles)
+                    sb.AppendLine($"    {s.RelativePath} [{string.Join(", ", s.Reasons)}]");
+                return sb.ToString().TrimEnd();
+            });
+        });
+        return command;
+    }
+
     // ------------------------------------------------------------------ change
 
     private static Command CreateSet(CliHost host, GlobalOptions globals)
@@ -623,7 +691,7 @@ public static class PlanCommand
             return new LibraryView(l.Id, l.RootPath, into.Count, needed, free, space.ToCode());
         }).ToList();
         var units = actions.GroupBy(a => a.Action.FindingKey, StringComparer.Ordinal)
-            .Select(g => new UnitView(g.Key, g.First().Action.FindingKind.ToCode(), g.First().Action.Unit, g.Count(),
+            .Select(g => new UnitView(g.Key, g.First().Action.FindingKindCode, g.First().Action.Unit, g.Count(),
                 g.Sum(a => a.Action.Files), g.Sum(a => a.Action.Bytes),
                 g.GroupBy(a => a.Action.Kind.ToCode()).ToDictionary(x => x.Key, x => (long)x.Count()),
                 g.GroupBy(a => a.Action.State.ToCode()).ToDictionary(x => x.Key, x => (long)x.Count())))

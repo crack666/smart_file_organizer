@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Text.Json;
 using Dapper;
 using SmartFileOrganizer.Domain.Enums;
@@ -32,9 +33,27 @@ public class PlanRepository : IPlanRepository
             new { plan.JobId, plan.CreatedAt, Libraries = JsonSerializer.Serialize(plan.Libraries), Notes = JsonSerializer.Serialize(plan.Notes) },
             tx, cancellationToken: ct));
 
+        await InsertActionsAsync(conn, tx, plan.Id, actions, ct);
+        await tx.CommitAsync(ct);
+        return plan;
+    }
+
+    public async Task AddActionsAsync(long planId, IReadOnlyList<PlanAction> actions, CancellationToken ct = default)
+    {
+        if (actions.Count == 0) return;
+        await using var conn = _db.CreateConnection();
+        await conn.OpenAsync(ct);
+        await using var tx = await conn.BeginTransactionAsync(ct);
+        await InsertActionsAsync(conn, tx, planId, actions, ct);
+        await tx.CommitAsync(ct);
+    }
+
+    private static async Task InsertActionsAsync(
+        DbConnection conn, DbTransaction tx, long planId, IReadOnlyList<PlanAction> actions, CancellationToken ct)
+    {
         foreach (var a in actions)
         {
-            a.PlanId = plan.Id;
+            a.PlanId = planId;
             a.Id = await conn.ExecuteScalarAsync<long>(new CommandDefinition(
                 """
                 INSERT INTO plan_actions (plan_id, finding_key, finding_kind, unit, source_kind, source_path, relative_path,
@@ -47,9 +66,6 @@ public class PlanRepository : IPlanRepository
                 """,
                 Params(a), tx, cancellationToken: ct));
         }
-
-        await tx.CommitAsync(ct);
-        return plan;
     }
 
     public async Task<Plan?> GetAsync(long planId, CancellationToken ct = default)
@@ -115,7 +131,7 @@ public class PlanRepository : IPlanRepository
         a.Id,
         a.PlanId,
         a.FindingKey,
-        FindingKind = a.FindingKind.ToCode(),
+        FindingKind = a.FindingKindCode,
         a.Unit,
         SourceKind = a.SourceKind.ToCode(),
         a.SourcePath,
@@ -190,7 +206,7 @@ public class PlanRepository : IPlanRepository
             Id = Id,
             PlanId = PlanId,
             FindingKey = FindingKey,
-            FindingKind = VerdictCodes.ParseNullable<FindingKind>(FindingKind)!.Value,
+            FindingKind = FindingKind == PlanAction.NoFindingKind ? null : VerdictCodes.ParseNullable<FindingKind>(FindingKind)!.Value,
             Unit = Unit,
             SourceKind = VerdictCodes.ParseNullable<PlanSourceKind>(SourceKind)!.Value,
             SourcePath = SourcePath,

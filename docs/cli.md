@@ -1683,7 +1683,8 @@ libraries is not matched again (`reused`), unless this run may ask the model and
       "title": "4 images (72 B) worth keeping, not in the library: loose files in Neuer Ordner",
       "status": "existing_folder", "reused": false, "library_job_id": 8, "path": "/nas/photos/Fotos/Skifahrt 2015",
       "relative_path": "Fotos/Skifahrt 2015", "certainty": "certain", "content_check": "fits", "content_status": "checked",
-      "reason": "Into Fotos/Skifahrt 2015: the content fits: snowy slope, skiing, holiday; ...", "decided_by": "local_model" }
+      "reason": "Into Fotos/Skifahrt 2015: the content fits: snowy slope, skiing, holiday; ...", "decided_by": "local_model",
+      "destination_relative": "Fotos/Skifahrt 2015" }
   ],
   "model_calls": [ { "kind": "content_fit", "calls": 2, "prompt_tokens": 0, "...": "" } ]
 }
@@ -1702,6 +1703,13 @@ libraries is not matched again (`reused`), unless this run may ask the model and
   ([library-match.md](library-match.md#for-every-finding-sfo-findings-targets)). Without `--local-model` that means:
   no existing folder without the same files there.
 - `items[].decided_by`: `rules`, `local_model` or `controller` (also per part).
+- `items[].destination_relative` (since 19.12.2026, https://github.com/crack666/smart_file_organizer/issues/137): the folder the
+  files end up in, relative to the library root, the same whoever decided. `relative_path` is the target as it was
+  decided: for a folder that moves whole the rules store it with the name of the folder (`Photos/2013/Christening 2013`),
+  a controller names the folder it goes into (`Photos/2013`); both have the destination `Photos/2013/Christening 2013`.
+  Files that move one by one, and the parts of a `split` finding, lie directly in `relative_path`.
+- `new_folder` also stands for a named folder that becomes a new subfolder of an existing one. Until 19.12.2026 that was
+  `existing_folder`; a match stored before is corrected by the next `findings targets`, without matching again.
 
 Errors: `job_not_found` (1), `wrong_role` (1, a library), `comparison_not_found` (1, `--against` names a library the
 job was not compared with), `finding_not_found` (1, `--key`), `library_patterns_invalid` (1), `settings_invalid` (1),
@@ -1750,7 +1758,7 @@ folders of the rules (time, names, kinds of files, the same files already there)
       "title": "3 images (9 B) worth keeping, not in the library: loose files in New folder",
       "relative_path": "New folder", "bundle_kind": null, "files": 3, "bytes": 9, "by_file_type": { "image": 3 },
       "period": { "from": "2015-02-01T12:00:00", "to": "2015-02-03T12:00:00", "time_source": "file_name" },
-      "unit_name": "IMG_20150201_120000.jpg", "keep_whole": false,
+      "unit_name": null, "keep_whole": false,
       "examples": [ "New folder/IMG_20150201_120000.jpg" ], "sensitive_files": [],
       "stored": null, "excluded": null, "split": false,
       "groups": [
@@ -1831,7 +1839,12 @@ folders of the rules (time, names, kinds of files, the same files already there)
   stood in `candidates`.
 - `new_folder`: where the rules would put a new folder and the name of its siblings' pattern; `name_complete` false
   means the rules cannot fill in the name (an occasion): the controller names it.
-- `stored`: a target stored earlier (`status`, `decided_by`, `library_job_id`, `relative_path`); `null` when none.
+- `unit_name`: the name of the folder the finding is about; `null` for loose files. `keep_whole`: the plan moves that
+  folder as one under this name, because it is judged one whole (`uniform`, `unit`) and everything in it goes once its
+  findings are accepted. Both since 19.12.2026 (https://github.com/crack666/smart_file_organizer/issues/137); before, loose files
+  had the name of a file, and `keep_whole` was also `true` for a mixed folder the plan takes apart.
+- `stored`: a target stored earlier (`status`, `decided_by`, `library_job_id`, `relative_path`, `destination_relative` as
+  in [`findings targets`](#sfo-findings-targets-job)); `null` when none.
 - `candidates_kept` (since Issue 97): `null` for a finding listed in full. A number when the finding alone was over
   `--max-kb`: each part lists at most that many candidates and weak candidates (0: none). Ask for it alone with
   `--key <key> --max-kb <more>` or a lower `--limit` to see the rest. Until Issue 97 such a finding came in full,
@@ -1859,7 +1872,7 @@ takes the decision like any target.
 |---|---|
 | `--status <code>` | `existing_folder`, `new_folder`, `inbox` or `no_target`. |
 | `--library <job>` | Library of the target. Needed when there are several and `--folder` is relative; for `inbox`, the library whose inbox it is. |
-| `--folder <path>` | `existing_folder`: a folder of the library scan. `new_folder`: the folder to create, directly below an existing one, not existing yet. Relative to the library root with `/`, or a full path below it. |
+| `--folder <path>` | `existing_folder`: a folder of the library scan. `new_folder`: the folder to create, not existing yet; folders above it may be new too. Relative to the library root with `/`, or a full path below it. |
 | `--part <n>` | Only this part of a mixed finding (`part` in `findings candidates`); the other parts keep their target. |
 | `--reason <text>` | Why. Required; kept as the reason of the target. |
 | `--withdraw` | Remove the stored target of the finding: it is `not_matched` again, and the next `findings targets` matches it by the rules. |
@@ -1882,12 +1895,16 @@ sfo findings place 2 --file decisions.json --json
 ```
 
 Result: `{ "job_id", "stored", "withdrawn", "items": [ { "key", "part", "status", "library_job_id", "path",
-"relative_path", "reason", "withdrawn", "decided_by": "controller" } ] }`.
+"relative_path", "destination_relative", "creates", "reason", "withdrawn", "decided_by": "controller" } ] }`.
+`destination_relative` is the folder the files end up in (as in [`findings targets`](#sfo-findings-targets-job)): below
+`relative_path` a folder that moves whole keeps its own name. `creates` lists the folders of the target the library scan
+does not hold yet, topmost first (`[ "Photos/2022", "Photos/2022/New Year's Eve" ]`): look there for typing errors.
 
 Every decision is checked before anything is stored: the target lies below a root of the libraries of the comparison
 (not the root itself), never in a protected place (user profile, system drive, `Plan:ProtectedPlaces`, as for plan
 targets), each level is a valid folder name (no `.` or `..`), an existing folder is one of the scan, a new folder does
-not exist yet and its parent does. A refused decision refuses the whole call: **nothing is stored**, the error is
+not exist yet (since 19.12.2026 its parent may be missing too, as in `sfo plan import`) and none of its levels is a
+file. A refused decision refuses the whole call: **nothing is stored**, the error is
 `placement_refused` (1) with `{ "job_id", "stored": 0, "refused": [ { "index", "key", "part", "problems", "message" } ] }`
 (`index` counts from 0 in the file); `problems` are `PlacementProblem` codes
 ([glossary](glossary.md#why-a-decision-was-refused-placementproblem)).
@@ -2211,6 +2228,39 @@ holds them, no library, no accepted finding). Errors: `plan_not_found` (1).
 original away) would put there; `discard_*` the part of it that `discard` puts there without a copy anywhere;
 `held_*` what lies there now. The hold folder lies on the drive of the source: **putting files there frees no room on
 that drive; only `sfo plan purge` does**, by `held_bytes`. With `keep_source` on, nothing goes there.
+
+### `sfo plan add <plan>`
+
+Since 19.12.2026 (https://github.com/crack666/smart_file_organizer/issues/136): adds files to a stored plan that no
+accepted finding covers, as `proposed` actions. `sfo plan create` never does that by itself; without this command such
+files stay on the source.
+
+| Option | Meaning |
+|---|---|
+| `--backed-up` | Files a library of the plan holds with the same content (`sfo compare`): `delete_source`, the target is the place in the library. |
+| `--disposable` | Files that count as disposable, at least `likely`: `discard`. One a library holds becomes `delete_source`, so that its copy is read before it goes. |
+| `--under <path>` | Only files at or below this folder (full, or relative to the job root). |
+| `--by human\|agent` | Who adds them (`origin`); default `human`. |
+
+Name `--backed-up`, `--disposable` or both (else `usage`, 2). The actions have `finding_kind` `none` and the
+`finding_key` `added-backed_up` or `added-disposable`, so `sfo plan show <plan> --finding added-disposable` lists them
+and `plan summary` shows each group as one unit. They are confirmed, carried out and taken back like every other action:
+nothing runs before `sfo plan approve`, the library copy is read whole and compared before the original is touched, the
+original goes into the hold folder, `sfo plan undo` puts it back, and only `sfo plan purge` deletes.
+
+```json
+{ "plan_id": 1,
+  "added": { "delete_source": { "actions": 6, "files": 6, "bytes": 812345 },
+             "discard": { "actions": 2, "files": 2, "bytes": 40960 } },
+  "skipped_total": 2, "skipped": { "sensitive": 1, "target_missing": 1 },
+  "skipped_files": [ { "relative_path": "Privat/passwoerter.txt", "reasons": [ "sensitive" ] },
+                     { "relative_path": "Backup/IMG_1.jpg", "reasons": [ "target_missing" ] } ] }
+```
+
+`skipped` counts the files of the named groups that were left out, per reason
+([glossary](glossary.md#why-sfo-plan-add-left-a-file-out-planaddskip), or a problem code); `skipped_files` names the first 50.
+Called again, it adds nothing twice (`in_plan`). Changes no file. Errors: `plan_not_found` (1), `library_invalid` (1,
+`--backed-up` without a comparison with a library of the plan), `usage` (2).
 
 ### `sfo plan set <plan> <action>`
 

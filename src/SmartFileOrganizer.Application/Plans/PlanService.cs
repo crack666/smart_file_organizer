@@ -76,7 +76,7 @@ public sealed record SkippedAction(long ActionId, IReadOnlyList<string> Reasons)
 /// or a steering agent, confirmed or rejected action by action. Nothing here moves, copies or removes a file; that is
 /// the execution step (https://github.com/crack666/smart_file_organizer/issues/12), which runs the same checks again.
 /// </summary>
-public sealed class PlanService
+public sealed partial class PlanService
 {
     private readonly IScanJobRepository _jobs;
     private readonly IJobReadRepository _read;

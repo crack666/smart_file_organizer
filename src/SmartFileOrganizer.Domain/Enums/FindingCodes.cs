@@ -101,7 +101,7 @@ public enum FindingTargetStatus
     /// <summary>An existing folder of a library is the target.</summary>
     [JsonStringEnumMemberName("existing_folder")] ExistingFolder,
 
-    /// <summary>No existing folder fits; a new folder in the style of the library is the target.</summary>
+    /// <summary>The target does not exist yet: a new folder in the style of the library, or a named folder put under its own name into an existing one.</summary>
     [JsonStringEnumMemberName("new_folder")] NewFolder,
 
     /// <summary>The target match has not run for the finding as it is now (never, or its files or descriptions changed).</summary>
@@ -196,9 +196,6 @@ public enum PlacementProblem
 
     /// <summary><c>new_folder</c> names a folder that exists already (use <c>existing_folder</c>).</summary>
     [JsonStringEnumMemberName("folder_exists")] FolderExists,
-
-    /// <summary><c>new_folder</c> names a folder whose parent is no folder of the library: one new level at a time.</summary>
-    [JsonStringEnumMemberName("parent_not_found")] ParentNotFound,
 
     /// <summary>The status is not one a decision can set (<c>existing_folder</c>, <c>new_folder</c>, <c>inbox</c>, <c>no_target</c>).</summary>
     [JsonStringEnumMemberName("status_invalid")] StatusInvalid,

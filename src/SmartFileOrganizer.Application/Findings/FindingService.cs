@@ -580,6 +580,7 @@ public sealed class FindingService
             finding.DecidedAt = d.DecidedAt;
             finding.DecisionNote = d.Note;
         }
+        MarkWholeMoves(job, findings, fileById, dirs, dirByPath);
         var ranked = FindingRules.Rank(findings);
 
         var inputs = new FindingInputsInfo(
@@ -721,6 +722,54 @@ public sealed class FindingService
             _ => $"folder {rel}"
         };
         return new Unit($"bundle|{kind}|{rel}|{part}", b.RootPath, rel, label, b, noise);
+    }
+
+    /// <summary>
+    /// Sets <see cref="Finding.MovesAs"/> by the rule of <see cref="Plans.PlanBuilder"/>: the topmost folder judged
+    /// <c>unit</c> or <c>uniform</c> of which every file belongs to a finding that moves goes as one. Counted as if all
+    /// open and accepted findings were accepted, since a folder of several kinds of files is several findings.
+    /// </summary>
+    private static void MarkWholeMoves(
+        ScanJob job, IReadOnlyList<Finding> findings, IReadOnlyDictionary<long, FileNode> files,
+        IReadOnlyList<DirectoryReadRow> dirs, IReadOnlyDictionary<string, DirectoryReadRow> dirByPath)
+    {
+        var moving = findings
+            .Where(f => f.State is FindingState.Open or FindingState.Accepted && f.Kind is FindingKind.NotBackedUp or FindingKind.InNoise or FindingKind.Misplaced)
+            .ToList();
+        if (moving.Count == 0 || !dirs.Any(d => FindingRules.MovesUnderOwnName(d.Verdict))) return;
+
+        var owners = new Dictionary<long, Finding>();
+        foreach (var f in moving)
+            foreach (var id in f.FileIds)
+                owners.TryAdd(id, f);
+
+        // Per folder: the findings its files belong to; a null among them when a file of it stays.
+        var root = Path.TrimEndingDirectorySeparator(job.RootPath);
+        var below = new Dictionary<string, HashSet<Finding?>>(StringComparer.Ordinal);
+        foreach (var (id, file) in files)
+        {
+            var owner = owners.GetValueOrDefault(id);
+            for (var p = file.ParentPath; dirByPath.TryGetValue(p, out var d) && Path.TrimEndingDirectorySeparator(p) != root; p = d.ParentPath)
+            {
+                if (!FindingRules.MovesUnderOwnName(d.Verdict)) continue;
+                if (!below.TryGetValue(p, out var set)) below[p] = set = [];
+                set.Add(owner);
+            }
+        }
+
+        foreach (var f in moving)
+        {
+            if (f.Path is null || f.Kind == FindingKind.Misplaced || f.TargetParts.Count > 0) continue;
+            for (var p = f.Path; dirByPath.TryGetValue(p, out var d); p = d.ParentPath)
+            {
+                // Another finding about the folder that stays (no target on purpose) or splits keeps it from going whole.
+                if (below.TryGetValue(p, out var set) && set.Contains(f)
+                    && set.All(o => o is not null && o.Kind != FindingKind.Misplaced && o.TargetParts.Count == 0
+                                    && (o == f || o.Action.Kind == PlanActionKind.Move)))
+                    f.MovesAs = d.Name;
+                if (d.ParentPath == p) break;
+            }
+        }
     }
 
     private static string RelativeTo(ScanJob job, string fullPath)

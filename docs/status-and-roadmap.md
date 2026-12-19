@@ -534,6 +534,9 @@ _Checked 19.12.2026 on the branch for https://github.com/crack666/smart_file_org
 - Found on the way and fixed: `sfo compare` failed with a foreign key error once a plan of the job had run (and so did
   scanning a folder of such a job again); the folder above one fully in the library kept an error in every
   `sfo analyze --against`; the actions of a split finding did not say why their own part goes where it goes.
+- Since the same day `sfo plan add` takes copies the library holds and disposable files into a plan on request
+  (https://github.com/crack666/smart_file_organizer/issues/136), and the output names the folder the files end up in
+  (`destination_relative`), the same whoever decided (https://github.com/crack666/smart_file_organizer/issues/137).
 - Open: the run on a drive of the person, with the real model.
 
 ### Known limits

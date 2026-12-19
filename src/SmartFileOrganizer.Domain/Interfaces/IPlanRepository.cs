@@ -8,6 +8,9 @@ public interface IPlanRepository
     /// <summary>Stores a new plan with its actions in one transaction; sets the ids.</summary>
     Task<Plan> CreateAsync(Plan plan, IReadOnlyList<PlanAction> actions, CancellationToken ct = default);
 
+    /// <summary>Adds actions to a stored plan in one transaction; sets the ids.</summary>
+    Task AddActionsAsync(long planId, IReadOnlyList<PlanAction> actions, CancellationToken ct = default);
+
     Task<Plan?> GetAsync(long planId, CancellationToken ct = default);
 
     /// <summary>All plans of a job, newest first.</summary>

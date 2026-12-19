@@ -291,7 +291,6 @@ public partial class FindingTargetsCommandTests
         Assert.Contains("invalid_path", await Refused(Places(), key, "--status", "new_folder", "--folder", "Fotos/../Neu", "--reason", "test"));
         Assert.Contains("folder_not_found", await Refused(Places(), key, "--status", "existing_folder", "--folder", "Fotos/Gibt es nicht", "--reason", "test"));
         Assert.Contains("folder_exists", await Refused(Places(), key, "--status", "new_folder", "--folder", "Fotos/Grillen 2016", "--reason", "test"));
-        Assert.Contains("parent_not_found", await Refused(Places(), key, "--status", "new_folder", "--folder", "Fehlt/Neu", "--reason", "test"));
         Assert.Contains("reason_missing", await Refused(Places(), key, "--status", "inbox"));
         Assert.Contains("part_not_found", await Refused(Places(), key, "--status", "inbox", "--part", "1", "--reason", "test"));
 
