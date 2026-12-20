@@ -11,10 +11,11 @@ The product scans large directory trees, stores metadata in SQLite, helps users 
 - the layered solution structure is real and should be preserved
 - recursive scanning, SQLite persistence, folder browsing, file listing, and file details are implemented
 - image, text, and first-page PDF preview are implemented in the desktop app
-- Ollama integration code exists, but it is **not yet fully wired into the active end-to-end scan/review workflow**
-- review and override concepts exist in the architecture, but the user-facing workflow is still incomplete
+- the local model judges folders and files after the scan (`sfo analyze` and the desktop app); findings, review, plan, execution and undo work in the CLI and the desktop app
 
-Do not describe unfinished AI workflow pieces as fully shipped.
+Checked 20.12.2026 against the code and [docs/status-and-roadmap.md](../docs/status-and-roadmap.md), which holds the
+current state and the known limits. Until then this list, written in March 2026, said that Ollama was "not yet fully
+wired" into the workflow and that review was incomplete.
 
 ## Architecture boundaries
 
@@ -24,6 +25,8 @@ Keep the current layering intact:
 - `Application`: use-case orchestration and workflow services
 - `Infrastructure`: SQLite, filesystem, HTTP, Ollama, concrete implementations
 - `Scanning`: scan engine, heuristics, file type detection
+- `Hosting`: composition root without the GUI, default `appsettings.json`
+- `Cli`: the command line `sfo`
 - `Desktop`: Avalonia views, view models, UI services, composition root
 - `tests`: unit and integration tests
 
