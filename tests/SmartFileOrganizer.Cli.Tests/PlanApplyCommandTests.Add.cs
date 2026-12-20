@@ -132,6 +132,28 @@ public partial class PlanApplyCommandTests
         Assert.Equal("plan_not_found", (await SfoAsync("plan", "add", "999", "--backed-up")).ErrorCode());
     }
 
+    [Theory]
+    [InlineData("copy", "part_of_whole")]
+    [InlineData("move", null)]
+    public async Task Add_KeepsAProgramFolderTogether_WhenAnotherFileOfItIsOnlyCopied(string kind, string? skipped)
+    {
+        WriteCopies();
+        // copy leaves the original in the folder for good, so the folder stays and must keep its executable.
+        Folder("Werkzeug", "unit");
+        Write("Werkzeug/tool.exe", "software_installer", "MZ tool");
+        Write("Werkzeug/passwoerter.txt", "document", "user: tool password: 1234", ["credentials"]);
+        WriteTruth();
+        var (job, _) = await PrepareAsync();
+        var plan = (await OkAsync("plan", "create", job)).GetProperty("plan_id").GetInt64().ToString();
+        var secret = Id((await ActionsAsync(plan)).Single(a => Str(a, "relative_path") == "Werkzeug/passwoerter.txt")).ToString();
+        await OkAsync("plan", "set", plan, secret, "--kind", kind, "--target", "Privat/tool.txt");
+
+        var added = await OkAsync("plan", "add", plan, "--disposable", "--under", "Werkzeug");
+        Assert.Equal(skipped is null ? 1 : 0, added.GetProperty("added").GetProperty("discard").GetProperty("actions").GetInt64());
+        if (skipped is not null)
+            Assert.Equal(skipped, SkipReason(added, "Werkzeug/tool.exe"));
+    }
+
     [Fact]
     public async Task Add_TakesNothingFromAManagedArea()
     {

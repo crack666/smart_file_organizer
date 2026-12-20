@@ -64,7 +64,7 @@ public sealed partial class PlanService
             var disposable = options.Disposable && row.Value.Worth == FileWorth.Disposable;
             if (!(options.BackedUp && match is not null || disposable) || under is not null && !PlanChecks.IsAtOrBelow(file.FullPath, under))
             {
-                if (whole is not null && cover is null or PlanActionKind.Leave) stays.Add(whole);
+                if (whole is not null && Stays(cover)) stays.Add(whole);
                 continue;
             }
 
@@ -105,7 +105,7 @@ public sealed partial class PlanService
                 continue;
             }
             skipped.Add(new PlanAddSkipped(a.RelativePath, why));
-            if (whole is not null && cover is null or PlanActionKind.Leave) stays.Add(whole);
+            if (whole is not null && Stays(cover)) stays.Add(whole);
         }
 
         foreach (var (a, whole) in added)
@@ -117,6 +117,9 @@ public sealed partial class PlanService
         return new PlanAddResult(Status(plan, job, libraries, [.. actions, .. taken], ctx), taken,
             skipped.OrderBy(s => s.RelativePath, StringComparer.Ordinal).ToList());
     }
+
+    /// <summary>Whether a file stays where it is under the action that covers it: without one, with <c>leave</c>, and with <c>copy</c>, which keeps the original.</summary>
+    private static bool Stays(PlanActionKind? cover) => cover is not { } kind || !PlanChecks.RemovesSource(kind);
 
     /// <summary>The topmost folder at or above <paramref name="folder"/> judged one whole (<c>unit</c>, <c>system</c>); null for none.</summary>
     private static string? WholeOf(string folder, IReadOnlyDictionary<string, DirectoryReadRow> directories)

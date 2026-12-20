@@ -1080,7 +1080,7 @@ problem code (`PlanProblem`, below) can stand there as well.
 | `unsure` | It counts as disposable, but only `uncertain`. |
 | `source_missing` | The file is no longer where the scan saw it. |
 | `target_missing` | The copy in the library is no longer where the comparison saw it. |
-| `part_of_whole` | It lies in a folder judged as one whole (`unit`, `system`) of which other files stay: a program without some of its files is broken. |
+| `part_of_whole` | It lies in a folder judged as one whole (`unit`, `system`) of which other files stay (also one that is only copied): a program without some of its files is broken. |
 
 ### Source of an action (`PlanSourceKind`)
 
