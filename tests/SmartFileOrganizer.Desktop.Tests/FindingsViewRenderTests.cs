@@ -52,7 +52,7 @@ public class FindingsViewRenderTests
         foreach (var text in new[] { "Quelle", "Bibliothek", "prüfen", "doppelt", "Empfohlene Aktion", ((FindingGroupViewModel)vm.Rows[0]).Summary })
             Assert.Contains(text, Visible(window));
         var list = window.GetVisualDescendants().OfType<ListBox>().Single(l => l.Name == "FindingList");
-        Assert.Equal(1, list.SelectedItems!.Count);
+        Assert.Single(list.SelectedItems!);
         // Every button of the bar is inside the window at this width.
         foreach (var b in window.GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible && b.Bounds.Width > 0))
             Assert.True(b.TranslatePoint(new Point(b.Bounds.Width, b.Bounds.Height), window) is { X: <= 1300, Y: <= 900 }, $"{b.Content} outside");

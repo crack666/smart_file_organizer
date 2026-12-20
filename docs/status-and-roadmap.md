@@ -567,14 +567,19 @@ _Checked 19.12.2026 on the branch for https://github.com/crack666/smart_file_org
   had left behind.
 - gemma4 ignores schema field names; the parser accepts aliases such as
   `classification` for `category`. Other models may differ.
-- No review filters in the file browser yet. Bulk decisions and file
-  operations exist for plans (CLI, and the GUI plan view since 14.11.2026);
-  until then this line read "No bulk review, no review filters, no file
-  operations (move, copy, archive) yet".
+- The file browser filters by category, state, low confidence, sensitive and
+  temporary and sets one category for several files (checked 20.12.2026 in
+  `FileTableViewModel`; until then this line still read "No review filters in
+  the file browser yet", which #14 had ended on 24.11.2026). It moves no
+  files: bulk decisions and file operations exist for plans (CLI, and the GUI
+  plan view since 14.11.2026).
 - Sensitive-file protection covers what goes through `SensitiveOutputGuard`
-  (today: the CSV export). The GUI shows everything, as it is used at the
-  machine itself, except that the plan view withholds the text of files
-  marked as access data (`Sensitive:Disclosure`, since 14.11.2026). The header probe runs only during a scan or rescan;
+  (the exports, the read commands of `sfo` and the GUI). The GUI opens the
+  preview of a marked file only on a click and shows content and summary of
+  access data never (checked 20.12.2026 in `FileDetailViewModel`,
+  `FileRowViewModel` and `FindingsViewModel`; until then this line read
+  "today: the CSV export" and "The GUI shows everything", true until #14 and
+  #27 on 24.11.2026). The header probe runs only during a scan or rescan;
   databases scanned before schema step 2 are protected by the name rules
   (re-evaluated on output) and by model markers, not by the header rule.
 

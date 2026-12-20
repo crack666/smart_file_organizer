@@ -351,7 +351,7 @@ public sealed class FindingsViewModelTests : IDisposable
         Filter(FindingQuickFilter.Duplicate).IsActive = true;
         await Until(() => main.IsFindingsVisible && !vm.IsLoading);
         Assert.Equal(["doppelt"], Shown(vm).Select(r => r.KindLabel));
-        Assert.False(vm.SelectedStateFilter.States.Contains(FindingState.Rejected));
+        Assert.DoesNotContain(FindingState.Rejected, vm.SelectedStateFilter.States);
     }
 
     [AvaloniaFact]
