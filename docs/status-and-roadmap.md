@@ -22,7 +22,9 @@ most did not; dated counts in the sections below are measurements of their day._
 
 ### Scan and persistence
 
-- Layered solution: Domain / Application / Infrastructure / Scanning / Desktop.
+- Layered solution: Domain / Application / Infrastructure / Scanning, with
+  Hosting, Cli and Desktop on top (checked 21.12.2026 against
+  `SmartFileOrganizer.slnx`; until then this line left out Hosting and Cli).
 - Recursive scan engine with an iterative queue, so deep trees do not
   overflow the stack.
 - SQLite persistence (Dapper) for scan jobs, directory nodes, file nodes,
