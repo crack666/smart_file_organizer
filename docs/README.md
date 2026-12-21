@@ -78,9 +78,9 @@ All AI inference runs **100% locally** through Ollama. No API keys, no data leav
 | UI Framework | [Avalonia UI](https://avaloniaui.net) · .NET 10 |
 | MVVM | CommunityToolkit.Mvvm |
 | Database | SQLite via Dapper |
-| AI Backend | [Ollama](https://ollama.com) (`/api/chat`) |
+| AI Backend | [Ollama](https://ollama.com) (`/api/chat`, default) or an OpenAI-compatible broker such as LiteLLM (`Model.Provider` = `openai_compatible`, see [cli.md](cli.md#model-connection)); checked 21.12.2026 in `ModelWire`, until then this row named Ollama only |
 | Recommended Model | `qwen3.8:27b` (multimodal, `think=false`; best judgements of three models, measured 18.12.2026 in [messungen.md](messungen.md); `gemma4:26b` is about twice as fast) |
-| Architecture | Clean Architecture — Domain / Application / Infrastructure / Scanning / Desktop |
+| Architecture | Clean Architecture — Domain / Application / Infrastructure / Scanning, with Hosting (core without the GUI), Cli (`sfo`) and Desktop on top ([architecture.md](architecture.md)); checked 21.12.2026 against `SmartFileOrganizer.slnx`, until then this row left out Hosting and Cli |
 
 ---
 
