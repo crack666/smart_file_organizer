@@ -107,7 +107,9 @@ sfo findings <job> --json
 ```
 
 Start with `overview` of the summary: how many files are worth keeping and not in the library, already there,
-disposable, sensitive. `storage` says whether the library has room. A finding is a group of files with one
+disposable, sensitive, undecided. `worth_keeping` + `disposable` + `sensitive` + `undecided` is `files`; `backed_up`
+overlaps them. `undecided.not_analyzed` has no result of the analysis yet (the run stopped, or it failed): name it as
+not looked at. `storage` says whether the library has room. A finding is a group of files with one
 reason and a recommended action; `section` `unsure` ones need your eye. `findings targets` stores a first proposal of
 the rules, made without a model and often only from period and kind of files: you check it in step 5.
 `destination_relative` is the folder the files end up in. "No model asked" does not mean that the model was missing.
@@ -236,7 +238,8 @@ Short, in their language, with names instead of codes and ids. The person decide
 > All of it, only some numbers, or something different?
 
 Always say: what is unsure, what is sensitive (name and kind, never the content), what stays behind, what could not be
-read, and whether the model was missing. The numbers must add up to the files of the source. The desktop app shows
+read, and whether the model was missing. The numbers must add up to the files of the source: take worth keeping,
+disposable, sensitive and undecided from `overview`, never `backed_up` on top. The desktop app shows
 the same plan with previews ("Plan" in the toolbar).
 
 **Stop here and wait for the answer.** Put changes into the same plan with `sfo plan import` and show what changed.
