@@ -106,9 +106,13 @@ public static class FindingsCommand
 
     public sealed record BackedUpView(long Files, long Bytes, IReadOnlyList<LibraryTallyView> ByLibrary);
 
+    /// <summary>Files without a worth, not marked; <c>NotAnalyzed</c> is the part the analysis has no result for (yet or failed).</summary>
+    public sealed record UndecidedView(long Files, long Bytes, TallyView NotAnalyzed);
+
     /// <summary>The first answer of the summary: what lies on the source, file by file.</summary>
     public sealed record OverviewView(
-        TallyView Files, WorthKeepingView WorthKeeping, BackedUpView BackedUp, TallyView Disposable, TallyView Sensitive, TallyView NotCompared)
+        TallyView Files, WorthKeepingView WorthKeeping, BackedUpView BackedUp, TallyView Disposable, TallyView Sensitive, TallyView NotCompared,
+        UndecidedView Undecided)
     {
         public static OverviewView From(FindingOverview o) => new(
             TallyView.From(o.All),
@@ -116,7 +120,8 @@ public static class FindingsCommand
                 TallyView.From(o.WorthKeepingBackedUp), TallyView.From(o.WorthKeepingUnknown)),
             new BackedUpView(o.BackedUp.Files, o.BackedUp.Bytes,
                 o.BackedUpByLibrary.Select(l => new LibraryTallyView(l.LibraryJobId, l.RootPath, l.Files, l.Bytes)).ToList()),
-            TallyView.From(o.Disposable), TallyView.From(o.Sensitive), TallyView.From(o.NotCompared));
+            TallyView.From(o.Disposable), TallyView.From(o.Sensitive), TallyView.From(o.NotCompared),
+            new UndecidedView(o.Undecided.Files, o.Undecided.Bytes, TallyView.From(o.UndecidedNotAnalyzed)));
     }
 
     public sealed record RootStorageView(long LibraryJobId, string RootPath, long? FreeBytes, long NeededBytes, int Findings, string Space);
@@ -598,6 +603,8 @@ public static class FindingsCommand
                 sb.AppendLine($"    in library job {l.LibraryJobId,-10} {l.Files,7} files {ReadFormat.Size(l.Bytes),10}  {l.RootPath}");
             sb.AppendLine($"  disposable                   {o.Disposable.Files,7} files {ReadFormat.Size(o.Disposable.Bytes),10}");
             sb.AppendLine($"  sensitive                    {o.Sensitive.Files,7} files {ReadFormat.Size(o.Sensitive.Bytes),10}");
+            sb.AppendLine($"  undecided                    {o.Undecided.Files,7} files {ReadFormat.Size(o.Undecided.Bytes),10}"
+                          + (o.Undecided.NotAnalyzed.Files > 0 ? $"  ({o.Undecided.NotAnalyzed.Files} without a result of the analysis)" : ""));
         }
         if (r.Storage is { } st)
         {

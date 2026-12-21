@@ -1592,14 +1592,22 @@ before any finding: what lies on the source, what of it is worth keeping and not
                                  { "library_job_id": 9, "root_path": "/mnt/nas/videos", "files": 200, "bytes": 300000000 } ] },
   "disposable": { "files": 1100, "bytes": 400000000 },
   "sensitive": { "files": 12, "bytes": 90000 },
-  "not_compared": { "files": 30, "bytes": 60000000 }
+  "not_compared": { "files": 30, "bytes": 60000000 },
+  "undecided": { "files": 388, "bytes": 699910000,
+                 "not_analyzed": { "files": 40, "bytes": 90000000 } }
 }
 ```
 
 A marked file counts under `sensitive` only, never under `worth_keeping` or `disposable`; `backed_up` counts every
 file a library holds, marked ones included, each at the first library named that holds it. `worth_keeping.unknown`
 is worth keeping but not compared or unreadable: nobody knows whether it is safe. `not_compared` is every file
-without a comparison state (no library, or a read error). The by-kind counts of the findings stay as before; the
+without a comparison state (no library, or a read error). `undecided` is every file that is not marked and has no
+worth: the results say nothing about it (a font, a log file without a verdict), or there is no result yet;
+`undecided.not_analyzed` is the part the analysis has no result for (the run stopped or goes on, or it failed), files
+the analysis leaves to the rules on purpose not included. The pots add up: `worth_keeping` + `disposable` +
+`sensitive` + `undecided` = `files`, in files and bytes; `backed_up` and `not_compared` overlap them
+(https://github.com/crack666/smart_file_organizer/issues/141; until 21.12.2026 `undecided` was missing and a file
+without a worth counted nowhere). The text output names it as `undecided`. The by-kind counts of the findings stay as before; the
 overview counts files, the findings count what passed their thresholds.
 
 **Where the proposals go.** `storage` says whether a permanent storage is known and how much room it has:

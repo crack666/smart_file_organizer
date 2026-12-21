@@ -605,11 +605,12 @@ public sealed class FindingService
         return new Computed(new FindingReport(job, inputs, coverage, missing, ranked, below, overview, storage), fileById, values);
     }
 
-    /// <summary>File by file: worth keeping and not safe, safe per library, disposable, sensitive.</summary>
+    /// <summary>File by file: worth keeping and not safe, safe per library, disposable, sensitive, undecided.</summary>
     private static FindingOverview Overview(IReadOnlyList<FileFacts> facts, LibraryComparisonSet? libSet, IReadOnlyList<ScanJob> libraries)
     {
         FileTally all = FileTally.Zero, keep = FileTally.Zero, keepNew = FileTally.Zero, keepSafe = FileTally.Zero, keepUnknown = FileTally.Zero;
         FileTally backedUp = FileTally.Zero, disposable = FileTally.Zero, sensitive = FileTally.Zero, notCompared = FileTally.Zero;
+        FileTally undecided = FileTally.Zero, notAnalyzed = FileTally.Zero;
         foreach (var x in facts)
         {
             var size = x.File.Size;
@@ -633,6 +634,12 @@ public sealed class FindingService
                 else if (state == ContentState.BackedUp) keepSafe = keepSafe.Add(size);
                 else keepUnknown = keepUnknown.Add(size);
             }
+            else
+            {
+                // Without a worth the file counted nowhere, and the pots did not add up to the source (Issue 141).
+                undecided = undecided.Add(size);
+                if (WithoutResult(x.File)) notAnalyzed = notAnalyzed.Add(size);
+            }
         }
 
         var byLibrary = new List<LibraryTally>();
@@ -642,8 +649,18 @@ public sealed class FindingService
             foreach (var (id, files, bytes) in libSet.BackedUpByLibrary())
                 byLibrary.Add(new LibraryTally(id, roots.GetValueOrDefault(id, string.Empty), files, bytes));
         }
-        return new FindingOverview(all, keep, keepNew, keepSafe, keepUnknown, backedUp, byLibrary, disposable, sensitive, notCompared);
+        return new FindingOverview(all, keep, keepNew, keepSafe, keepUnknown, backedUp, byLibrary, disposable, sensitive, notCompared,
+            undecided, notAnalyzed);
     }
+
+    /// <summary>
+    /// No result although the analysis would give one: waiting for it, or it failed. A file the analysis leaves to the
+    /// rules on purpose (skipped, inherited) has its result.
+    /// </summary>
+    private static bool WithoutResult(FileNode file) =>
+        file.Override is null
+        && (file.Classification is { Error: not null } || file.Status == FileNodeStatus.Error
+            || file.Classification is null && file.Status is FileNodeStatus.Discovered or FileNodeStatus.Deferred or FileNodeStatus.Processing);
 
     /// <summary>
     /// Free and needed space per library root. Needed is what the listed findings with a target in that root move there;

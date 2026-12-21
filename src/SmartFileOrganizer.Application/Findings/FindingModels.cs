@@ -193,6 +193,11 @@ public sealed record LibraryTally(long LibraryJobId, string RootPath, long Files
 /// </summary>
 /// <param name="WorthKeepingUnknown">Worth keeping, but not compared or not readable: nobody knows whether it is safe.</param>
 /// <param name="NotCompared">Files without a comparison state: no library, or the file could not be read.</param>
+/// <param name="Undecided">Not marked and without a worth: not analysed yet, or the results say nothing about it
+/// (https://github.com/crack666/smart_file_organizer/issues/141). <see cref="WorthKeeping"/>, <see cref="Disposable"/>,
+/// <see cref="Sensitive"/> and <see cref="Undecided"/> together are <see cref="All"/>.</param>
+/// <param name="UndecidedNotAnalyzed">The part of <see cref="Undecided"/> the analysis has no result for yet: not analysed
+/// (the run stopped or goes on), or the analysis failed. Files the analysis leaves to the rules on purpose are not in it.</param>
 public sealed record FindingOverview(
     FileTally All,
     FileTally WorthKeeping,
@@ -203,7 +208,9 @@ public sealed record FindingOverview(
     IReadOnlyList<LibraryTally> BackedUpByLibrary,
     FileTally Disposable,
     FileTally Sensitive,
-    FileTally NotCompared);
+    FileTally NotCompared,
+    FileTally Undecided,
+    FileTally UndecidedNotAnalyzed);
 
 /// <summary>
 /// One library root as a target: how much is free there, how much the proposed targets in it need together.

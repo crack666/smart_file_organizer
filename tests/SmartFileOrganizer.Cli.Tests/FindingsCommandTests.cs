@@ -598,6 +598,71 @@ public class FindingsCommandTests : IDisposable
         Assert.DoesNotContain(Strings(again, "notes"), n => n.StartsWith("No library compared holds", StringComparison.Ordinal));
     }
 
+    /// <summary>
+    /// Fertig-wenn of https://github.com/crack666/smart_file_organizer/issues/141: for a source analysed only in part the
+    /// pots of the overview add up to its files. A file without a worth counted nowhere before, so 13 of 107 files of a
+    /// first real run stood in no pot.
+    /// </summary>
+    [Fact]
+    public async Task Overview_PartlyAnalysed_PotsAddUpToTheFiles()
+    {
+        // Files the rules give no worth without a result of the analysis. They and the loose photos get no scripted
+        // answer, as if the analysis had stopped there; the photos still count as worth keeping by their kind.
+        Folder("Projekt", "mixed");
+        Write("Projekt/daten.json", "document", "{ \"a\": 1 }");
+        Write("Projekt/export.xyz", "document", "raw export");
+        Write("Projekt/paket.zip", "archive", "PK zip");
+        var answered = _files.Where(f => !f.Path.StartsWith("Projekt/", StringComparison.Ordinal)
+                                         && !f.Path.StartsWith("Neuer Ordner/", StringComparison.Ordinal)).ToList();
+        var stub = Path.Combine(_dir, "partial-answers.json");
+        var partial = new EvalTruthDocument(EvalTruth.SchemaVersion, new EvalCorpusInfo("findings-test", 1, 26), "tree", _dirs, answered);
+        File.WriteAllText(stub, JsonSerializer.Serialize(partial, EvalJson.Options));
+
+        var job = (await OkAsync("eval", _corpus, "--stub", stub)).GetProperty("job_id").GetInt64().ToString();
+        await OkAsync("compare", job);
+        await OkAsync("bundles", "build", job);
+
+        var overview = (await OkAsync("findings", job, "--summary")).GetProperty("overview");
+        AssertPotsAddUp(overview);
+        var undecided = overview.GetProperty("undecided");
+        Assert.True(undecided.GetProperty("not_analyzed").GetProperty("files").GetInt64() > 0, undecided.ToString());
+        Assert.True(undecided.GetProperty("files").GetInt64() >= undecided.GetProperty("not_analyzed").GetProperty("files").GetInt64());
+
+        var text = await SfoTextAsync("findings", job, "--summary");
+        Assert.Contains("undecided", text);
+        Assert.Contains("without a result of the analysis", text);
+    }
+
+    /// <summary>The same sum for a source analysed in full and compared with a library.</summary>
+    [Fact]
+    public async Task Overview_FullyAnalysed_PotsAddUpToTheFiles()
+    {
+        var job = await PrepareAsync(withLibrary: true);
+        var overview = (await OkAsync("findings", job, "--summary")).GetProperty("overview");
+        AssertPotsAddUp(overview);
+        Assert.Equal(0, overview.GetProperty("undecided").GetProperty("not_analyzed").GetProperty("files").GetInt64());
+    }
+
+    /// <summary>worth_keeping + disposable + sensitive + undecided = files, in files and in bytes.</summary>
+    private static void AssertPotsAddUp(JsonElement overview)
+    {
+        foreach (var unit in new[] { "files", "bytes" })
+        {
+            long Of(string pot) => overview.GetProperty(pot).GetProperty(unit).GetInt64();
+            Assert.True(Of("files") > 0);
+            Assert.Equal(Of("files"), Of("worth_keeping") + Of("disposable") + Of("sensitive") + Of("undecided"));
+        }
+    }
+
+    private async Task<string> SfoTextAsync(params string[] args)
+    {
+        var stdout = new StringWriter();
+        var stderr = new StringWriter();
+        var exit = await SfoApp.RunAsync([.. args, "--db", _dbPath], new CliHost { Out = stdout, Error = stderr });
+        Assert.True(exit == ExitCodes.Ok, stdout + "\n" + stderr);
+        return stdout.ToString();
+    }
+
     /// <summary>Fertig-wenn: without a library no finding has a target path, and the summary says no permanent storage is known.</summary>
     [Fact]
     public async Task WithoutLibrary_NoFindingHasATarget_EvenWhenAnAdvisorProposesOne()
