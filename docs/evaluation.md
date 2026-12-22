@@ -478,6 +478,26 @@ items fixed and the new failures.
 
 ## Measured
 
+### Scripted answers on master (22.12.2026)
+
+_Scripted answers (`--stub truth.json`) on small v9 seed 36, release build of master `bced742`, temporary directory and
+database, run by the maintenance sweep like the CI step "Evaluation with scripted answers", prompts `cb689fc2ed1e8169`
+on Windows._
+
+| Kind | Result |
+|---|---|
+| `directory_verdict` | 82/82 |
+| `file_category` | 124/124 |
+| `sensitive` | 220/221 (the deliberate `.ssh/id_ed25519.pub`) |
+| `finding` | 23/23, 0 superfluous |
+| `target` | 14/14 |
+| `video_kind` | 24/24 |
+
+`finding` expects 23 instead of 25 since 24.11.2026: sensitive findings are one per folder with their markers as a
+list, which made three findings of `Desktop` one
+([#121](https://github.com/crack666/smart_file_organizer/pull/121)). Until 22.12.2026 the newest entry here was the
+one below with 25/25, and nothing said that the expectation had changed.
+
 ### Scripted answers after issue 103, second round (14.11.2026)
 
 _Scripted answers (`--stub truth.json`) on small v9 seed 36, on the branch `feat/103-video-origin-evidence`, temporary
