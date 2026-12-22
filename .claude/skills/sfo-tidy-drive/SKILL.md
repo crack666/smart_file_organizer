@@ -129,6 +129,7 @@ sfo show <job> "<path>" --json
 ```bash
 sfo findings candidates <job> --json
 sfo library folder <lib> "<folder>" --json
+sfo library describe <lib> "<folder>" --json
 ```
 
 The head shows how each library is ordered (`top_level`) and what the owner wants (`hints`); read that first. Each
@@ -145,6 +146,10 @@ finding lists what its files show (`described`) and the folders that could fit, 
   (`unit_name`) of which a part stays. To keep that name, put it into `folder`.
 - In doubt take the inbox of the library (`inbox`, the folder `_Inbox/<name of the source>` below its root) or leave the
   files (`no_target`). A wrong folder hides them.
+- A candidate that agrees only in period and kind of files (`agrees` `period`, `file_type`; every entry of
+  `weak_candidates`) is no reason, even with a score. Folders of a library that was only scanned carry no
+  description (`described` false): before you choose such a folder, let `sfo library describe` describe it (one
+  model call, only for folders you are about to decide on), or decide from `top_level` and `file_names` alone.
 - Check the proposals of the rules too (`stored`) and record your own where they do not convince you.
 - A finding with files for different places that is not `split` (papers, say): record the place that fits most of them,
   and give the others their own target in step 6.
