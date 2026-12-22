@@ -315,16 +315,18 @@ https://github.com/crack666/smart_file_organizer/issues/5: `dotnet test`
   with `--json` against a temp database). (Until 12.11.2026 this line said
   the read commands were not there yet.)
 - `sfo eval` measures directory verdicts, categories and sensitive markers
-  against the generated corpus (version 2: 42 folders, 100 files; until
-  12.11.2026 this line said 41 and 97, the counts of version 1) and names every
+  against the generated corpus (version 9: 84 folders, 221 files, measured 22.12.2026 by `sfo eval generate` on
+  master; until 22.12.2026 this line said "version 2: 42 folders, 100 files", and until 12.11.2026 41 and 97, the
+  counts of version 1) and names every
   failure; corrections in the review are kept as test cases
   (`sfo eval --cases`); runs are stored and compared (`sfo eval --compare`).
   See [evaluation.md](evaluation.md). _(checked 12.11.2026 on the branch for
   https://github.com/crack666/smart_file_organizer/issues/36, rebased on the
   staged analysis, the comparison, the read commands, the file evidence and the library review: `dotnet test`
   523 passed, `sfo eval generate` and `sfo eval --stub` run by hand
-  against a temp database; CI runs the same with scripted answers. No run with
-  a real model yet.)_ What perfect scripted answers still get wrong is listed
+  against a temp database; CI runs the same with scripted answers.)_ Runs with real models on version 9 are in
+  [messungen.md](messungen.md) (22.11.2026 and 18.12.2026; until 22.12.2026 this line said "No run with a real model
+  yet"). What perfect scripted answers still get wrong is listed
   in [evaluation.md](evaluation.md#measured).
 
 ### Comparison with the library
