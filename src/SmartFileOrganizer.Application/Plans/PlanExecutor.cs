@@ -633,8 +633,9 @@ public sealed partial class PlanExecutor
         return await StoppableAsync(run, "undo", items, [], async () =>
         {
             // Newest first, but an action whose copy another one relies on comes after that one.
+            var relied = AwayByTarget(run);
             foreach (var a in run.Actions.OrderBy(a => run.LiveCopies(a.Id).Any(c => c.Kind == PlanStepKind.Copy
-                             && run.Actions.Any(o => o.Id != a.Id && HeldElsewhere(run, o.Id).Contains(c.TargetPath!)))).ThenByDescending(a => a.Id).ToList())
+                             && relied[c.TargetPath!].Any(id => id != a.Id))).ThenByDescending(a => a.Id).ToList())
             {
                 if (!run.Selected(a) || a.State is PlanActionState.Undone) continue;
                 // A discard after step 1 has no journal step yet; taking it back only means it no longer waits for step 2.
@@ -835,11 +836,11 @@ public sealed partial class PlanExecutor
     private static string InUse(string target, (long Plan, long Action) by) =>
         $"{target} stays: action {by.Action} of plan {by.Plan} gave its original away for it; take that one back first";
 
-    /// <summary>The targets an action's originals were given away for and are still away.</summary>
-    private static HashSet<string> HeldElsewhere(RunState run, long actionId) => run.Steps
-        .Where(s => s.ActionId == actionId && s.Kind == PlanStepKind.Hold && s.State == PlanStepState.Done && s.TargetPath is not null
-                    && run.ActiveHold(actionId, s.SourcePath)?.Id == s.Id)
-        .Select(s => s.TargetPath!).ToHashSet(PathComparer);
+    /// <summary>Per target: the actions of this plan whose originals went away for the file there and are not back.</summary>
+    private static ILookup<string, long> AwayByTarget(RunState run) => run.Steps
+        .Where(s => s.Kind == PlanStepKind.Hold && s.State == PlanStepState.Done && s.TargetPath is not null
+                    && run.ActiveHold(s.ActionId, s.SourcePath)?.Id == s.Id)
+        .ToLookup(s => s.TargetPath!, s => s.ActionId, PathComparer);
 
     private async Task RemoveMadeFoldersAsync(RunState run, PlanAction a, CancellationToken ct)
     {

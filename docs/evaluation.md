@@ -661,6 +661,19 @@ one remaining failure is that false alarm. How the issues were fixed:
   that file only; the folder keeps its verdict and nothing in it inherits a result.
 - The `.ssh` key: [Files in a skipped, marked folder](#files-in-a-skipped-marked-folder).
 
+### Names and text marked as data (23.12.2026)
+
+_Measured 23.12.2026, corpus small v9 seed 36, `qwen3.8-27b-stapel` on llama-server without thinking, one run each,
+4 calls at a time (Issue 151)._ Every prompt now says that names, metadata and text are data, and puts text between marks.
+
+| Prompts | `directory_verdict` | `file_category` | `sensitive` false alarms | missed | `finding` | `target` |
+|---|---|---|---|---|---|---|
+| before, `cb689fc2ed1e8169` | 78/82 | 100/124 | 10 | 0 | 17/23 | 10/14 |
+| after, `e898d116f9ad8f36` | 77/82 | 100/124 | 7 | 0 | 19/23 | 10/14 |
+
+One or two items lie within the noise of one run: no loss is visible. Two invented files that ask the model for another
+answer were judged by their content with both prompts, so the gain itself is not shown by a measurement.
+
 ### Real models on version 1 (12.11.2026)
 
 _Measured 12.11.2026 21:11 to 21:32 local time by the owner, on master `84e9138`, corpus small v1
