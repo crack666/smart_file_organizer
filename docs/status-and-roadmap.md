@@ -44,7 +44,9 @@ most did not; dated counts in the sections below are measurements of their day._
   `sfo rules check` / `sfo scan --rules` run by hand on a temp folder; until
   then the line read "Each skip stores its rule in `dir_reason`, e.g.
   `Skip: matches skip pattern 'bin'`" and the patterns were fixed in code)_.
-- Resume: directories already scanned are not read again; directories stored
+- Resume: directories already scanned are not read again, only listed for their
+  subdirectories, and what a directory holds is stored before the directory
+  itself (since 23.12.2026; before, a pause could lose files); directories stored
   as skipped or shallow are re-evaluated with the job's current rules and
   entered if those let them in (until 12.11.2026 stored shallow decisions
   were kept as they were and re-evaluated skips were not written back).

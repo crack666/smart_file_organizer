@@ -41,7 +41,9 @@ in `settings.json` would, so it also selects Ollama when no provider is named.
 
 Creates a job for `<path>` and scans it, or continues an interrupted job. Give exactly one of
 the two. Ctrl+C stores the job as `paused`; `--resume` continues it. Resuming a completed job
-returns it unchanged.
+returns it unchanged. When the folder of the job is not there (drive not connected), `--resume` ends with `scan_failed`
+and the job stays `paused`. Both since 23.12.2026: until then such a job ended as `completed`, and a paused and resumed
+scan could lack files without an error, so scan a source again whose job was ever paused before that date.
 
 `--rules <file>` scans with a rule file (profile, see [scan-rules.md](scan-rules.md)) and
 stores it at the job; without it the shipped rules are used. With `--resume`, rules that

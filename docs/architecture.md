@@ -627,7 +627,8 @@ call) or `model`.
 3. `DirectoryVerdictRules` decide the clear cases without the model, in this order: below a directory
    judged `unit` (`inside-unit`), skipped by the scan (`scan-skip`), a link the scan did not enter
    (`link`, `system`), a folder the scan could not read (`scan-error`: no verdict, the error names the cause, and a
-   parent judged from its subdirectories leaves it out), name starting with a dot
+   parent judged from its subdirectories leaves it out, but is `scan-error` itself instead of `empty` when the others
+   are empty, since 23.12.2026), name starting with a dot
    (`hidden`), inside a dump at or below one of its noise paths (`dump-noise`), at or below a `system_places` path of
    the patterns (`system-place`, `system`; [bundles.md](bundles.md#pattern-file)), unit markers
    (`marker`), a dump (`dump`), no files and no subdirectories (`empty`), exactly one file and no subdirectory
@@ -876,7 +877,8 @@ Thresholds (`DirectoryAnalysisOptions`, configuration section `Sampling`; the sa
 of [#10](https://github.com/crack666/smart_file_organizer/issues/10) should set them.
 
 A focused rescan of a directory forgets its sample, judges it again, draws a new sample if it is uniform,
-judges the members and resolves, so it spends the same calls as a run.
+judges the members and resolves, so it spends the same calls as a run. It reads the direct files only: subdirectories of
+a folder the scan could not read are stored as errors (`not read yet`), to be rescanned in turn (since 23.12.2026).
 
 ### Phase 3 — Directory Summaries (`DirectorySummaryService`)
 
