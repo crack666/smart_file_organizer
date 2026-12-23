@@ -21,7 +21,7 @@ public class PlanJournalRepository : IPlanJournal
 
     public async Task<PlanStep> StartAsync(PlanStep step, CancellationToken ct = default)
     {
-        await using var conn = _db.CreateConnection();
+        await using var conn = _db.CreateConnection(durable: true);
         await conn.OpenAsync(ct);
         step.State = PlanStepState.Started;
         step.Id = await conn.ExecuteScalarAsync<long>(new CommandDefinition(
@@ -34,9 +34,19 @@ public class PlanJournalRepository : IPlanJournal
         return step;
     }
 
-    public async Task FinishAsync(PlanStep step, CancellationToken ct = default)
+    public async Task<IReadOnlyList<(long PlanId, long ActionId)>> GetMovedToAsync(string target, CancellationToken ct = default)
     {
         await using var conn = _db.CreateConnection();
+        await conn.OpenAsync(ct);
+        // Case is ignored on every system: at worst a copy stays that could have gone.
+        return (await conn.QueryAsync<(long, long)>(new CommandDefinition(
+            "SELECT DISTINCT plan_id, action_id FROM moves WHERE target_path = @target COLLATE NOCASE AND returned_at IS NULL ORDER BY plan_id, action_id",
+            new { target }, cancellationToken: ct))).AsList();
+    }
+
+    public async Task FinishAsync(PlanStep step, CancellationToken ct = default)
+    {
+        await using var conn = _db.CreateConnection(durable: true);
         await conn.OpenAsync(ct);
         await using var tx = await conn.BeginTransactionAsync(ct);
         await conn.ExecuteAsync(new CommandDefinition(

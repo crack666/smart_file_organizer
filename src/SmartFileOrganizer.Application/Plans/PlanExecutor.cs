@@ -188,6 +188,7 @@ public sealed partial class PlanExecutor
                     if (run.Named(a)) Add(run, items, Item(a, "skipped", [PlanRunReason.NotApproved.ToCode(), a.State.ToCode()], 0, 0));
                     continue;
                 }
+                await KeepsSourceAsync(run, ct);
                 Add(run, items, await WatchAsync(run, a.Id, () => CopyActionAsync(run, a, ct)));
             }
             return Report(run, "apply", items, []);
@@ -277,7 +278,7 @@ public sealed partial class PlanExecutor
             }
         }
 
-        var keepsOriginal = a.Kind == PlanActionKind.Copy || run.KeepSource;
+        var keepsOriginal = a.Kind == PlanActionKind.Copy || await KeepsSourceAsync(run, ct);
         a.State = keepsOriginal ? PlanActionState.Executed : PlanActionState.Verified;
         a.Note = keepsOriginal
             ? $"Copied and checked ({files.Count} files)" + (run.KeepSource && a.Kind != PlanActionKind.Copy ? "; the source stays (keep_source)." : ".")
@@ -445,6 +446,7 @@ public sealed partial class PlanExecutor
                     if (run.Named(a)) Add(run, items, Item(a, "skipped", [a.State.ToCode()], 0, 0));
                     continue;
                 }
+                await KeepsSourceAsync(run, ct);
                 Add(run, items, await WatchAsync(run, a.Id, () => RemoveActionAsync(run, a, emptied, ct)));
             }
             var notices = await WatchAsync(run, null, () => UpdateNoticesAsync(run, create: options.Notices, ct));
@@ -477,6 +479,7 @@ public sealed partial class PlanExecutor
         var scanned = (await _journal.GetScannedFilesAsync(run.Job.Id, a.SourcePath, ct)).ToDictionary(f => f.FullPath, PathComparer);
         foreach (var s in pending)
         {
+            if (await KeepsSourceAsync(run, ct)) return StoppedByKeepSource(a, pending.IndexOf(s), pending.TakeWhile(p => p != s).Sum(p => p.Bytes));
             var source = s.SourcePath;
             var target = s.TargetPath!;
             var stat = _hasher.Stat(source);
@@ -539,6 +542,8 @@ public sealed partial class PlanExecutor
         var (present, missing) = ListSource(run, a);
         if (missing == PlanRunReason.SourceHasLink)
             return await FailAsync(run, a, PlanRunReason.SourceHasLink, $"{a.SourcePath} is or holds a link; links are never followed.", pending.Count, bytes, ct);
+        if (missing == PlanRunReason.NameNotReadable)
+            return await FailAsync(run, a, PlanRunReason.NameNotReadable, $"{a.SourcePath} is or holds a name with a dot or space at its end.", pending.Count, bytes, ct);
         if (missing is null)
         {
             var known = pending.ToDictionary(f => f.FullPath, PathComparer);
@@ -575,6 +580,7 @@ public sealed partial class PlanExecutor
 
         foreach (var f in pending)
         {
+            if (await KeepsSourceAsync(run, ct)) return StoppedByKeepSource(a, pending.IndexOf(f), pending.TakeWhile(p => p != f).Sum(p => p.Size));
             var source = f.FullPath;
             var hold = HoldPath(run, a, source);
             if (File.Exists(hold) || Directory.Exists(hold))
@@ -626,7 +632,9 @@ public sealed partial class PlanExecutor
         var items = new List<PlanRunItem>();
         return await StoppableAsync(run, "undo", items, [], async () =>
         {
-            foreach (var a in run.Actions.OrderByDescending(a => a.Id))
+            // Newest first, but an action whose copy another one relies on comes after that one.
+            foreach (var a in run.Actions.OrderBy(a => run.LiveCopies(a.Id).Any(c => c.Kind == PlanStepKind.Copy
+                             && run.Actions.Any(o => o.Id != a.Id && HeldElsewhere(run, o.Id).Contains(c.TargetPath!)))).ThenByDescending(a => a.Id).ToList())
             {
                 if (!run.Selected(a) || a.State is PlanActionState.Undone) continue;
                 // A discard after step 1 has no journal step yet; taking it back only means it no longer waits for step 2.
@@ -658,6 +666,14 @@ public sealed partial class PlanExecutor
         var copies = run.LiveCopies(a.Id).Where(s => s.Kind == PlanStepKind.Copy).OrderByDescending(s => s.Id).ToList();
         var files = holds.Select(h => h.SourcePath).Concat(copies.Select(c => c.SourcePath)).Distinct(PathComparer).Count();
         var bytes = holds.Sum(h => h.Bytes) + copies.Sum(c => c.Bytes);
+        // Copies that must stay: another action found the content there and gave its original away for it.
+        var needed = new Dictionary<string, (long Plan, long Action)>(PathComparer);
+        foreach (var c in copies)
+        {
+            var others = (await _journal.GetMovedToAsync(c.TargetPath!, ct))
+                .Where(o => (o.PlanId != run.Plan.Id || o.ActionId != a.Id) && !(o.PlanId == run.Plan.Id && run.WouldReturn.Contains(o.ActionId))).ToList();
+            if (others.Count > 0) needed[c.TargetPath!] = (others[0].PlanId, others[0].ActionId);
+        }
         if (!run.Execute)
         {
             run.WouldReturn.Add(a.Id);
@@ -666,7 +682,11 @@ public sealed partial class PlanExecutor
             var notes = new List<string>();
             if (purged > 0) notes.Add($"{purged} originals were purged; they are copied back from the target");
             if (lost > 0) notes.Add($"{lost} discarded originals were purged; there is no copy to bring them back from");
-            return Item(a, lost > 0 ? "would_fail" : "would_run", lost > 0 ? [PlanRunReason.NotUndoable.ToCode()] : [], files, bytes, Join(notes));
+            foreach (var (path, by) in needed) notes.Add(InUse(path, by));
+            var why = new List<string>();
+            if (lost > 0) why.Add(PlanRunReason.NotUndoable.ToCode());
+            if (needed.Count > 0) why.Add(PlanRunReason.TargetInUse.ToCode());
+            return Item(a, lost > 0 ? "would_fail" : "would_run", why, files, bytes, Join(notes));
         }
 
         var reasons = new List<string>();
@@ -681,6 +701,8 @@ public sealed partial class PlanExecutor
         foreach (var h in holds)
         {
             var source = h.SourcePath;
+            PlanStep? open = null;
+            string? unfinished = null;
             if (File.Exists(source) || Directory.Exists(source))
             {
                 Refuse(PlanRunReason.OriginalOccupied, $"{source} is taken; the original stays at {h.HoldPath}.");
@@ -702,6 +724,7 @@ public sealed partial class PlanExecutor
                         continue;
                     }
                     var step = await StartAsync(run, a, PlanStepKind.Restore, source, h.TargetPath, h.HoldPath, h.Bytes, h.Hash, ct);
+                    open = step;
                     File.Move(h.HoldPath!, source, overwrite: false);
                     await FinishAsync(run, step, PlanStepState.Done, "Back from the hold folder.", ct);
                 }
@@ -719,9 +742,17 @@ public sealed partial class PlanExecutor
                         Refuse(PlanRunReason.NotUndoable, $"{source} was purged and {target} no longer has its content.");
                         continue;
                     }
-                    var step = await StartAsync(run, a, PlanStepKind.Restore, source, target, null, h.Bytes, h.Hash, ct);
                     var partial = source + PartialSuffix;
+                    if (File.Exists(partial))
+                    {
+                        Refuse(PlanRunReason.OriginalOccupied, $"A file lies at {partial}.");
+                        continue;
+                    }
+                    var step = await StartAsync(run, a, PlanStepKind.Restore, source, target, null, h.Bytes, h.Hash, ct);
+                    open = step;
+                    unfinished = partial;
                     await CopyContentAsync(target, partial, ct);
+                    _hooks.Hit(PlanExecutionHooks.PartialWritten, partial);
                     if (await HashAsync(partial, ct) != h.Hash)
                     {
                         EnsureReachable(run, a.Id);
@@ -736,6 +767,11 @@ public sealed partial class PlanExecutor
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
+                // With the source away the step stays open and the next run settles it; else no half file is left behind.
+                EnsureReachable(run, a.Id);
+                if (unfinished is not null) TryDeleteFile(unfinished);
+                if (open is { State: PlanStepState.Started })
+                    await FinishAsync(run, open, PlanStepState.Failed, $"{PlanRunReason.IoError.ToCode()}: {ex.Message}", ct);
                 Refuse(PlanRunReason.IoError, ex.Message);
             }
         }
@@ -745,6 +781,11 @@ public sealed partial class PlanExecutor
         {
             var target = c.TargetPath!;
             if (!File.Exists(target)) continue;
+            if (needed.TryGetValue(target, out var user))
+            {
+                Refuse(PlanRunReason.TargetInUse, InUse(target, user));
+                continue;
+            }
             if (await HashAsync(c.SourcePath, ct) != c.Hash)
             {
                 Refuse(PlanRunReason.NotUndoable, $"{c.SourcePath} is not back with its content, so {target} stays.");
@@ -790,6 +831,15 @@ public sealed partial class PlanExecutor
         await SaveAsync(a, ct);
         return Item(a, "partial", reasons, files, bytes, Join(details));
     }
+
+    private static string InUse(string target, (long Plan, long Action) by) =>
+        $"{target} stays: action {by.Action} of plan {by.Plan} gave its original away for it; take that one back first";
+
+    /// <summary>The targets an action's originals were given away for and are still away.</summary>
+    private static HashSet<string> HeldElsewhere(RunState run, long actionId) => run.Steps
+        .Where(s => s.ActionId == actionId && s.Kind == PlanStepKind.Hold && s.State == PlanStepState.Done && s.TargetPath is not null
+                    && run.ActiveHold(actionId, s.SourcePath)?.Id == s.Id)
+        .Select(s => s.TargetPath!).ToHashSet(PathComparer);
 
     private async Task RemoveMadeFoldersAsync(RunState run, PlanAction a, CancellationToken ct)
     {
@@ -905,6 +955,9 @@ public sealed partial class PlanExecutor
             var step = await StartAsync(run, a, PlanStepKind.Purge, h.SourcePath, target, h.HoldPath, h.Bytes, h.Hash, ct);
             try
             {
+                // Windows refuses to delete a read-only file; the person confirmed that it goes.
+                if (File.GetAttributes(h.HoldPath!) is var attributes && attributes.HasFlag(FileAttributes.ReadOnly))
+                    File.SetAttributes(h.HoldPath!, attributes & ~FileAttributes.ReadOnly);
                 File.Delete(h.HoldPath!);
                 await FinishAsync(run, step, PlanStepState.Done, null, ct);
                 purged++;
@@ -935,7 +988,7 @@ public sealed partial class PlanExecutor
         public required List<PlanStep> Steps { get; init; }
         public required IReadOnlyDictionary<long, FileComparison> Matches { get; init; }
         public required PlanRunOptions Options { get; init; }
-        public bool KeepSource { get; init; }
+        public bool KeepSource { get; set; }
         public bool Execute => Options.Execute;
 
         /// <summary>The library paths each selected action works on in this run, as found before its first action.</summary>
@@ -1117,9 +1170,29 @@ public sealed partial class PlanExecutor
         return null;
     }
 
+    /// <summary>The switch as it stands now: set while a run is under way, it holds from the next original on.</summary>
+    private async Task<bool> KeepsSourceAsync(RunState run, CancellationToken ct)
+    {
+        if (run.Execute) run.KeepSource = await _journal.GetKeepSourceAsync(run.Job.Id, ct);
+        return run.KeepSource;
+    }
+
+    /// <summary>Step 2 cut off by the switch: the action stays <c>verified</c>, a later run takes what is left.</summary>
+    private static PlanRunItem StoppedByKeepSource(PlanAction a, int held, long bytes) =>
+        Item(a, held == 0 ? "skipped" : "partial", [PlanRunReason.KeepSource.ToCode()], held, bytes,
+            held == 0 ? null : $"{held} originals were held before the job was set to keep its sources; sfo plan undo puts them back.");
+
+    /// <summary>
+    /// Windows drops a dot or space at the end of a name when it opens a path, so <c>brief.</c> would be read, and taken
+    /// away, as <c>brief</c>. Such names come from other systems and from the scan's listing only.
+    /// </summary>
+    private static bool ReadAsAnother(string path) =>
+        OperatingSystem.IsWindows() && path.Split('\\', '/').Any(p => p.Length > 0 && p[^1] is '.' or ' ' && p is not ("." or ".."));
+
     /// <summary>The files of the source, without following a link; the reason when the source is gone or is or holds a link.</summary>
     private static (IReadOnlyList<SourceFile> Files, PlanRunReason? Why) ListSource(RunState run, PlanAction a)
     {
+        if (ReadAsAnother(a.SourcePath)) return ([], PlanRunReason.NameNotReadable);
         // No link on the way from the job root down to the source either.
         for (var dir = Path.GetDirectoryName(a.SourcePath);
              dir is not null && PlanChecks.IsAtOrBelow(dir, run.Job.RootPath) && !PathComparer.Equals(PlanChecks.Normalize(dir), PlanChecks.Normalize(run.Job.RootPath));
@@ -1149,6 +1222,7 @@ public sealed partial class PlanExecutor
                 foreach (var entry in dir.EnumerateFileSystemInfos())
                 {
                     if (entry.Attributes.HasFlag(FileAttributes.ReparsePoint)) return ([], PlanRunReason.SourceHasLink);
+                    if (ReadAsAnother(entry.Name)) return ([], PlanRunReason.NameNotReadable);
                     if (entry is DirectoryInfo sub) stack.Push(sub);
                     // A move notice is the tool's own note, not content; the scan leaves it out as well.
                     else if (entry is FileInfo f && !IsNotice(f.FullName))
