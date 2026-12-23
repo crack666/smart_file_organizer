@@ -208,7 +208,7 @@ public static class EvalCommand
         ct.ThrowIfCancellationRequested();
         if (!run.OllamaAvailable)
             return CommandOutcome.Fail(ExitCodes.OllamaUnavailable, ErrorCodes.OllamaUnavailable,
-                $"The model server is not reachable at {ollama.BaseUrl}. Check with: sfo doctor, or use --stub for a run without a model.");
+                await DoctorCommand.WhyUnavailableAsync(services, ct) + " Use --stub for a run without a model.");
 
         // With findings.json next to the truth, the findings are measured too: they need the duplicates and the
         // bundles, which cost no model call. Without a library, not_backed_up is not computed.
@@ -283,7 +283,7 @@ public static class EvalCommand
         {
             ct.ThrowIfCancellationRequested();
             return CommandOutcome.Fail(ExitCodes.OllamaUnavailable, ErrorCodes.OllamaUnavailable,
-                $"The model server is not reachable at {ollama.BaseUrl}. Check with: sfo doctor, or use --stub for a run without a model.");
+                await DoctorCommand.WhyUnavailableAsync(services, ct) + " Use --stub for a run without a model.");
         }
 
         var started = DateTime.UtcNow;

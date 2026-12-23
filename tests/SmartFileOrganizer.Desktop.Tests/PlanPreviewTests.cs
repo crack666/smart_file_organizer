@@ -24,12 +24,12 @@ public class PlanPreviewTests
         var library = Files(bed.Library);
 
         vm.SelectedRow = video;
-        await WaitUntil(() => vm.CanPlay);
+        await Waiting.Until(() => vm.CanPlay);
         // Wait until the preview has settled (strip or final message), whatever the machine has, then name the case.
         // Nine real ffmpeg runs may take a while on a slow runner; the bound only catches a preview that never settles.
         string State() => $"ffmpeg found: {new VideoFrameExtractor().IsAvailable}, test video made: {bed.HasRealVideo}, frames: {vm.PreviewFrames.Count}, message: {vm.PreviewMessage}";
-        await WaitUntil(() => vm.HasFrames || (vm.HasPreviewMessage && !vm.PreviewMessage.StartsWith("Bildstreifen wird erstellt", StringComparison.Ordinal)),
-            seconds: 60, state: State);
+        await Waiting.Until(() => vm.HasFrames || (vm.HasPreviewMessage && !vm.PreviewMessage.StartsWith("Bildstreifen wird erstellt", StringComparison.Ordinal)),
+            State);
         var state = State();
         if (!new VideoFrameExtractor().IsAvailable)
         {
@@ -117,7 +117,7 @@ public class PlanPreviewTests
         var video = Row(vm, "Ausflug_2023.mp4");
 
         vm.SelectedRow = video;
-        await WaitUntil(() => vm.HasPreviewMessage && vm.CanPlay);
+        await Waiting.Until(() => vm.HasPreviewMessage && vm.CanPlay);
         Assert.StartsWith("Kein Bildstreifen: ffmpeg ist auf diesem Rechner nicht gefunden.", vm.PreviewMessage);
         Assert.Contains("„Abspielen“", vm.PreviewMessage);
         Assert.False(vm.HasFrames);
@@ -135,18 +135,18 @@ public class PlanPreviewTests
         var vm = await bed.OpenPlanAsync();
 
         vm.SelectedRow = Row(vm, "Postkarte.jfif");
-        await WaitUntil(() => vm.HasImagePreview);
+        await Waiting.Until(() => vm.HasImagePreview);
         Assert.False(vm.CanPlay);
 
         vm.SelectedRow = Row(vm, "Mietvertrag_alt.doc");
-        await WaitUntil(() => vm.HasTextPreview);
+        await Waiting.Until(() => vm.HasTextPreview);
         Assert.StartsWith("Mietvertrag\nzwischen Vermieterin Muster", vm.TextPreview);
         Assert.Contains("Kaution: 900 € – fällig zum Einzug", vm.TextPreview);
         Assert.Contains("Übergabe der Schlüssel", vm.TextPreview);
         Assert.False(vm.HasImagePreview);
 
         vm.SelectedRow = Row(vm, "Tabelle_alt.xls");
-        await WaitUntil(() => vm.HasPreviewMessage);
+        await Waiting.Until(() => vm.HasPreviewMessage);
         Assert.StartsWith("Kein Textauszug: altes Office-Format (XLS)", vm.PreviewMessage);
         Assert.False(vm.HasImagePreview || vm.HasTextPreview || vm.HasFrames);
 
@@ -169,7 +169,7 @@ public class PlanPreviewTests
         // The video is chosen and left at once: its strip must not land on the text document chosen next.
         vm.SelectedRow = Row(vm, "Ausflug_2023.mp4");
         vm.SelectedRow = Row(vm, "Einkaufsliste.txt");
-        await WaitUntil(() => vm.HasTextPreview);
+        await Waiting.Until(() => vm.HasTextPreview);
         await Task.Delay(bed.HasRealVideo ? 1500 : 100);
         Assert.False(vm.HasFrames);
         Assert.False(vm.CanPlay);
@@ -193,7 +193,7 @@ public class PlanPreviewTests
 
         // Declined: nothing released.
         var declined = vm.ReleaseAllCommand.ExecuteAsync(null);
-        await WaitUntil(() => vm.Confirmation is not null);
+        await Waiting.Until(() => vm.Confirmation is not null);
         Assert.Equal("Alles freigeben?", vm.Confirmation!.Title);
         Assert.Equal($"Freigegeben wird, was eingestellt ist: {move} ziehen um, 1 kommen in den Papierkorb, {stay} bleiben hier.", vm.Confirmation.Lines[0]);
         Assert.StartsWith("Kein Ausgang wird geändert", vm.Confirmation.Lines[1]);
@@ -204,7 +204,7 @@ public class PlanPreviewTests
 
         // Accepted: released as set, every kind, target and outcome as before.
         var accepted = vm.ReleaseAllCommand.ExecuteAsync(null);
-        await WaitUntil(() => vm.Confirmation is not null);
+        await Waiting.Until(() => vm.Confirmation is not null);
         vm.Confirmation!.AcceptCommand.Execute(null);
         await accepted;
         Assert.All(vm.AllActions.Where(r => !r.Action.SingleDecision), r => Assert.True(r.IsReleased));
@@ -241,15 +241,4 @@ public class PlanPreviewTests
 
     private static SortedSet<string> Files(string root) =>
         new(Directory.GetFiles(root, "*", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(root, f)), StringComparer.Ordinal);
-
-    private static async Task WaitUntil(Func<bool> condition, int seconds = 10, Func<string>? state = null)
-    {
-        var until = DateTime.UtcNow.AddSeconds(seconds);
-        while (!condition() && DateTime.UtcNow < until)
-        {
-            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-            await Task.Delay(10);
-        }
-        Assert.True(condition(), $"condition not met in {seconds} s" + (state is null ? "" : ": " + state()));
-    }
 }

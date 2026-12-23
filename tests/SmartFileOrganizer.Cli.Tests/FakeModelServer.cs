@@ -18,7 +18,9 @@ public enum FakeServerMode
     /// <summary>HTTP 503 with <c>Retry-After</c>, as when a server or a broker in front of it is busy.</summary>
     Busy,
     /// <summary>HTTP 400 with an Ollama error body: a request the server will never accept.</summary>
-    BadRequest
+    BadRequest,
+    /// <summary>HTTP 401, as an OpenAI-compatible proxy answers without a valid key.</summary>
+    Unauthorized
 }
 
 /// <summary>One request the fake server saw.</summary>
@@ -117,6 +119,11 @@ public sealed class FakeModelServer : HttpMessageHandler
                 };
                 busy.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromSeconds(RetryAfterSeconds));
                 return busy;
+            case FakeServerMode.Unauthorized:
+                return new HttpResponseMessage(HttpStatusCode.Unauthorized)
+                {
+                    Content = new StringContent("""{"error":{"message":"No api key passed in."}}""", Encoding.UTF8, "application/json")
+                };
             case FakeServerMode.BadRequest:
                 return new HttpResponseMessage(HttpStatusCode.BadRequest)
                 {

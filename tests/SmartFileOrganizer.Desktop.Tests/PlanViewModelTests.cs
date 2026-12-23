@@ -81,7 +81,7 @@ public class PlanViewModelTests : IDisposable
         Assert.Contains("keine Kopie", invoice.Consequence);
         Assert.Contains("„Papierkorb leeren“", invoice.Consequence);
         Assert.Contains("Noch nicht freigegeben", invoice.Consequence);
-        await WaitUntil(() => vm.DetailConsequence == Row(vm, "Rechnung_Strom.pdf").Consequence);
+        await Waiting.UntilWithoutUi(() => vm.DetailConsequence == Row(vm, "Rechnung_Strom.pdf").Consequence);
         Assert.Single(vm.OutcomeChoices, c => c.IsCurrent && c.Outcome == PlanOutcome.Bin);
         Assert.StartsWith("Papierkorb: 1 ", vm.BinText);
 
@@ -101,7 +101,7 @@ public class PlanViewModelTests : IDisposable
 
         // The finer switch still reaches every kind of the data, through the same checks.
         vm.SelectedKind = vm.KindOptions.Single(o => o.Kind == PlanActionKind.Copy);
-        await WaitUntil(() => Row(vm, "Rechnung_Strom.pdf").Action.Kind == PlanActionKind.Copy);
+        await Waiting.UntilWithoutUi(() => Row(vm, "Rechnung_Strom.pdf").Action.Kind == PlanActionKind.Copy);
         Assert.Equal(PlanOutcome.Move, Row(vm, "Rechnung_Strom.pdf").Outcome);
         Assert.EndsWith("Original bleibt", Row(vm, "Rechnung_Strom.pdf").TargetText);
         await vm.SetSelectedKindAsync(PlanActionKind.DeleteSource);
@@ -188,7 +188,7 @@ public class PlanViewModelTests : IDisposable
         Assert.Equal(PlanActionState.Proposed, vm.AllActions.Single(r => r.Action.Sensitive).Action.State);
         Assert.All(vm.AllActions.Where(r => !r.Action.Sensitive), r => Assert.True(r.IsReleased));
         vm.SelectedRow = vm.AllActions.Single(r => r.Action.Sensitive);
-        await WaitUntil(() => vm.DetailRelease.Contains("sensibel"));
+        await Waiting.UntilWithoutUi(() => vm.DetailRelease.Contains("sensibel"));
         await vm.ReleaseSelectedCommand.ExecuteAsync(null);
         Assert.Equal(PlanActionState.Approved, vm.AllActions.Single(r => r.Action.Sensitive).Action.State);
 
@@ -252,7 +252,7 @@ public class PlanViewModelTests : IDisposable
         vm.SelectedRow = Row(vm, "Rechnung_Strom.pdf");
 
         var open = vm.ChangeTargetSelectedCommand.ExecuteAsync(null);
-        await WaitUntil(() => vm.TargetPicker is { Roots.Count: 1 } p && p.Roots[0].Children.Any(c => c.Label == "Fotos"));
+        await Waiting.UntilWithoutUi(() => vm.TargetPicker is { Roots.Count: 1 } p && p.Roots[0].Children.Any(c => c.Label == "Fotos"));
         var picker = vm.TargetPicker!;
         var root = picker.Roots[0];
         Assert.Equal("bibliothek", root.Label);
@@ -265,7 +265,7 @@ public class PlanViewModelTests : IDisposable
         Assert.Equal("Eingangsordner, wird beim Ausführen angelegt", root.Children[0].Note);
         var fotos = root.Children.Single(c => c.Label == "Fotos");
         fotos.IsExpanded = true;
-        await WaitUntil(() => fotos.Children.Any(c => c.Label == "2019-06 Italien"));
+        await Waiting.UntilWithoutUi(() => fotos.Children.Any(c => c.Label == "2019-06 Italien"));
 
         // Refused by the plan's checks: the picker stays open with the reason, nothing changes.
         picker.SelectedFolder = fotos;
@@ -327,7 +327,7 @@ public class PlanViewModelTests : IDisposable
 
         var list = Row(vm, "Einkaufsliste.txt");
         vm.SelectedRow = list;
-        await WaitUntil(() => vm.HasTextPreview);
+        await Waiting.UntilWithoutUi(() => vm.HasTextPreview);
         Assert.Contains("Einkaufsliste", vm.TextPreview);
         Assert.Contains("Document", vm.DetailFacts);
         Assert.Equal(list.Action.Reason, vm.DetailReason);
@@ -342,7 +342,7 @@ public class PlanViewModelTests : IDisposable
         Assert.Equal([list.Action.SourcePath], _bed.Shell.Revealed);
 
         vm.SelectedRow = vm.AllActions.Single(r => r.Action.Sensitive);
-        await WaitUntil(() => vm.HasPreviewMessage);
+        await Waiting.UntilWithoutUi(() => vm.HasPreviewMessage);
         Assert.False(vm.HasTextPreview);
         Assert.Contains("Zugangsdaten", vm.PreviewMessage);
         Assert.Contains("credentials", vm.DetailMarker);
@@ -350,7 +350,7 @@ public class PlanViewModelTests : IDisposable
 
         // A folder action shows its files.
         vm.SelectedRow = vm.AllActions.Single(r => r.Action.SourceKind == PlanSourceKind.Folder);
-        await WaitUntil(() => vm.DetailFacts.Contains("IMG_20210703_100000.jpg"));
+        await Waiting.UntilWithoutUi(() => vm.DetailFacts.Contains("IMG_20210703_100000.jpg"));
     }
 
     [Fact]
@@ -540,7 +540,7 @@ public class PlanViewModelTests : IDisposable
         Assert.Equal(library, Snapshot(_bed.Library));
         var hold = Path.Combine(_bed.Tree, PlanExecutor.HoldFolderName);
         Assert.Contains(Directory.GetFiles(hold, "*", SearchOption.AllDirectories), f => Path.GetFileName(f) == "Rechnung_Strom.pdf");
-        await WaitUntil(() => vm.HasBinHeld);
+        await Waiting.UntilWithoutUi(() => vm.HasBinHeld);
         Assert.StartsWith("Im Papierkorb: ", vm.BinHeldText);
         Assert.StartsWith("Ausgeführt", Row(vm, "Rechnung_Strom.pdf").Consequence);
 
@@ -564,7 +564,7 @@ public class PlanViewModelTests : IDisposable
         Assert.False(Directory.Exists(hold) && Directory.GetFiles(hold, "*", SearchOption.AllDirectories).Length > 0);
         Assert.False(File.Exists(source));
         Assert.Equal(library, Snapshot(_bed.Library));
-        await WaitUntil(() => !vm.HasBinHeld);
+        await Waiting.UntilWithoutUi(() => !vm.HasBinHeld);
     }
 
     [Fact]
@@ -612,8 +612,8 @@ public class PlanViewModelTests : IDisposable
         Assert.False(vm.KeepSource);
         vm.KeepSource = true;
         var executor = _bed.GuiServices().GetRequiredService<PlanExecutor>();
-        await WaitUntil(() => executor.GetKeepSourceAsync(_bed.JobId).GetAwaiter().GetResult());
-        await WaitUntil(() => Row(vm, "Rechnung_Strom.pdf").TargetText.EndsWith("Original bleibt", StringComparison.Ordinal));
+        await Waiting.UntilWithoutUi(() => executor.GetKeepSourceAsync(_bed.JobId).GetAwaiter().GetResult());
+        await Waiting.UntilWithoutUi(() => Row(vm, "Rechnung_Strom.pdf").TargetText.EndsWith("Original bleibt", StringComparison.Ordinal));
         Assert.Contains("Quelle nicht anfassen", Row(vm, "Rechnung_Strom.pdf").Consequence);
     }
 
@@ -652,7 +652,7 @@ public class PlanViewModelTests : IDisposable
 
     private static async Task<PlanConfirmationViewModel> ConfirmationAsync(PlanViewModel vm, Task running)
     {
-        await WaitUntil(() => vm.Confirmation is not null || running.IsCompleted);
+        await Waiting.UntilWithoutUi(() => vm.Confirmation is not null || running.IsCompleted);
         if (running.IsCompleted) await running;
         return vm.Confirmation ?? throw new InvalidOperationException("No confirmation was asked for: " + vm.StatusText);
     }
@@ -663,13 +663,6 @@ public class PlanViewModelTests : IDisposable
         var running = vm.ReleaseAllCommand.ExecuteAsync(null);
         (await ConfirmationAsync(vm, running)).AcceptCommand.Execute(null);
         await running;
-    }
-
-    private static async Task WaitUntil(Func<bool> condition)
-    {
-        for (var i = 0; i < 500 && !condition(); i++)
-            await Task.Delay(10);
-        Assert.True(condition(), "condition not met in time");
     }
 
     private static SortedDictionary<string, string> Snapshot(string root)

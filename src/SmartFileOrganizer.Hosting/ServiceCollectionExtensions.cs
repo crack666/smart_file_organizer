@@ -133,18 +133,16 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IModelServerWaitRepository, ModelServerWaitRepository>();
         // Calls and tokens per kind for this process; the typed client below gets it through its constructor.
         services.TryAddSingleton<ModelUsageMeter>();
-        services.AddHttpClient<IOllamaService, OllamaService>((sp, client) =>
+        // No BaseAddress on either client: each call builds its address from the options, and an unusable one in the
+        // settings must not stop the desktop app from starting, or it could not be corrected there.
+        services.AddHttpClient<IOllamaService, OllamaService>(client =>
         {
-            var opts = sp.GetRequiredService<OllamaOptions>();
-            client.BaseAddress = new Uri(opts.BaseUrl);
             // Every call sets its own limit (Ollama.TimeoutSeconds per attempt, longer for loading the model).
             // The client default of 100 s used to cut every call short of the 180 s configured.
             client.Timeout = Timeout.InfiniteTimeSpan;
         });
-        services.AddHttpClient<ILibraryAdvisor, OllamaLibraryAdvisor>((sp, client) =>
+        services.AddHttpClient<ILibraryAdvisor, OllamaLibraryAdvisor>(client =>
         {
-            var opts = sp.GetRequiredService<OllamaOptions>();
-            client.BaseAddress = new Uri(opts.BaseUrl);
             // The advisor applies its own, longer timeout per call.
             client.Timeout = Timeout.InfiniteTimeSpan;
         });

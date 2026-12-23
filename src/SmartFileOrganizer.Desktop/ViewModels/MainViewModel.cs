@@ -642,7 +642,6 @@ public partial class MainViewModel : ViewModelBase
         {
             var models = await _ollamaService.GetLocalModelsAsync();
             AvailableOllamaModels.Clear();
-            IsScanRunning = false; // This line is modified
             foreach (var model in models)
                 AvailableOllamaModels.Add(OllamaModelViewModel.From(model));
 
@@ -656,6 +655,11 @@ public partial class MainViewModel : ViewModelBase
                 : SelectedOllamaModel is null
                     ? $"The model server does not offer {_ollamaOptions.Model}; choose one of its {AvailableOllamaModels.Count} model(s)."
                     : $"Loaded {AvailableOllamaModels.Count} model(s) from the model server.";
+        }
+        catch (System.Net.Http.HttpRequestException ex) when (ex.StatusCode is { } status)
+        {
+            var busy = (int)status is 429 or 503;
+            OllamaStatusText = ModelProviders.UnavailableMessage(_ollamaOptions, new ModelEndpointProbe(busy, busy, busy ? null : (int)status));
         }
         catch (Exception ex)
         {
@@ -674,6 +678,10 @@ public partial class MainViewModel : ViewModelBase
 
         try
         {
+            // Before anything is taken over: an address no call can use must not reach the settings file.
+            if (!string.IsNullOrWhiteSpace(OllamaBaseUrl))
+                ModelProviders.ServerAddress(OllamaBaseUrl);
+
             _ollamaOptions.BaseUrl = string.IsNullOrWhiteSpace(OllamaBaseUrl)
                 ? _ollamaOptions.BaseUrl
                 : OllamaBaseUrl.Trim();

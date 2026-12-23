@@ -137,7 +137,7 @@ public static class AnalyzeCommand
             if (!run.OllamaAvailable)
             {
                 return CommandOutcome.Fail(ExitCodes.OllamaUnavailable, ErrorCodes.OllamaUnavailable,
-                    $"The model server is not reachable at {ollama.BaseUrl}. Check with: sfo doctor");
+                    await DoctorCommand.WhyUnavailableAsync(services, ct));
             }
 
             var result = new AnalyzeResult(

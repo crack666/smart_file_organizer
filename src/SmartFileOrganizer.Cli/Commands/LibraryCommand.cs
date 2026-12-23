@@ -204,7 +204,7 @@ public static class LibraryCommand
 
             return review.Advice.Status == AdviceStatus.Unavailable
                 ? CommandOutcome.Fail(ExitCodes.OllamaUnavailable, ErrorCodes.OllamaUnavailable,
-                    "The model server is not reachable; the findings of the rules are in the result. Use --no-model for the rules alone.",
+                    await DoctorCommand.WhyUnavailableAsync(services, ct) + " The findings of the rules are in the result. Use --no-model for the rules alone.",
                     result, () => Render(result))
                 : CommandOutcome.Success(result, () => Render(result));
         });
@@ -287,7 +287,7 @@ public static class LibraryCommand
             }
 
             if (proposal.Status == AdviceStatus.Unavailable)
-                ctx.Note("The model server is not reachable; the target structure was built by the rules.");
+                ctx.Note(await DoctorCommand.WhyUnavailableAsync(services, ct) + " The target structure was built by the rules.");
             else if (proposal.Status == AdviceStatus.Failed)
                 ctx.Note($"The model gave no usable answer ({proposal.Error}); the target structure was built by the rules.");
 

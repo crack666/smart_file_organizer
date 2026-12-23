@@ -72,7 +72,7 @@ public class OllamaService : IOllamaService
         {
             throw;
         }
-        catch
+        catch (Exception ex) when (ex is not ModelSettingsException)
         {
             return false;
         }
@@ -91,7 +91,7 @@ public class OllamaService : IOllamaService
         {
             throw;
         }
-        catch
+        catch (Exception ex) when (ex is not ModelSettingsException)
         {
             return false;
         }
@@ -1307,7 +1307,7 @@ public class OllamaService : IOllamaService
         {
             throw;
         }
-        catch
+        catch (Exception ex) when (ex is not ModelSettingsException)
         {
             return new ModelEndpointProbe(false, false);
         }
@@ -1366,8 +1366,7 @@ public class OllamaService : IOllamaService
 
     private Uri BuildUri(string relativePath)
     {
-        var baseUrl = _options.BaseUrl.TrimEnd('/') + "/";
-        return new Uri(new Uri(baseUrl), relativePath);
+        return new Uri(ModelProviders.ServerAddress(_options.BaseUrl), relativePath);
     }
 }
 

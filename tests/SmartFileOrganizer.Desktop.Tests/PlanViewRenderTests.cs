@@ -41,7 +41,7 @@ public class PlanViewRenderTests
 
         // 1: the plan as the agent left it, a photo selected: one question per file and what executing does.
         plan.SelectedRow = plan.AllActions.First(r => r.Action.RelativePath == "Downloads/IMG_20230812_143012.jpg");
-        await Until(() => plan.HasImagePreview);
+        await Waiting.Until(() => plan.HasImagePreview);
         await UntilVisible(window, t => t.Contains(bed.DatabasePath, StringComparison.Ordinal));
         await UntilVisible(window, t => t == "Agent");
         await UntilVisible(window, t => t == "Was soll damit geschehen?");
@@ -56,7 +56,7 @@ public class PlanViewRenderTests
         plan.SelectedRow = plan.AllActions.Single(r => r.Action.RelativePath == "Downloads/Einkaufsliste.txt");
         await plan.SetSelectedOutcomeCommand.ExecuteAsync(PlanOutcome.Stay);
         plan.SelectedRow = plan.AllActions.First(r => r.Action.RelativePath == "Downloads/IMG_20230812_143512.jpg");
-        await Until(() => plan.HasImagePreview);
+        await Waiting.Until(() => plan.HasImagePreview);
         await UntilVisible(window, t => t == "Papierkorb");
         await UntilVisible(window, t => t == "Hier lassen");
         Frame(window, shots, "02-outcomes.png");
@@ -64,16 +64,16 @@ public class PlanViewRenderTests
         // 3: "Ziel ändern" for the invoice: the folder tree of the library, with the inbox and a new folder.
         plan.SelectedRow = plan.AllActions.Single(r => r.Action.RelativePath == "Downloads/Rechnung_Strom.pdf");
         var picking = plan.ChangeTargetSelectedCommand.ExecuteAsync(null);
-        await Until(() => plan.TargetPicker is { Roots.Count: 1 } p && p.Roots[0].Children.Any(c => c.Label == "Fotos"));
+        await Waiting.Until(() => plan.TargetPicker is { Roots.Count: 1 } p && p.Roots[0].Children.Any(c => c.Label == "Fotos"));
         var picker = plan.TargetPicker!;
         var fotos = picker.Roots[0].Children.Single(c => c.Label == "Fotos");
         fotos.IsExpanded = true;
-        await Until(() => fotos.Children.Any(c => c.Label == "2019-06 Italien"));
+        await Waiting.Until(() => fotos.Children.Any(c => c.Label == "2019-06 Italien"));
         picker.SelectedFolder = picker.Roots[0];
         picker.NewFolderName = "Rechnungen";
         picker.AddFolderCommand.Execute(null);
-        await Until(() => Visible(window).Any(t => t.StartsWith("Eingangsordner", StringComparison.Ordinal)));
-        await Until(() => Visible(window).Any(t => t.StartsWith("Neues Ziel: bibliothek/Rechnungen/Rechnung_Strom.pdf", StringComparison.Ordinal)));
+        await Waiting.Until(() => Visible(window).Any(t => t.StartsWith("Eingangsordner", StringComparison.Ordinal)));
+        await Waiting.Until(() => Visible(window).Any(t => t.StartsWith("Neues Ziel: bibliothek/Rechnungen/Rechnung_Strom.pdf", StringComparison.Ordinal)));
         Frame(window, shots, "03-target.png");
         await picker.AcceptAsync();
         await picking;
@@ -81,8 +81,8 @@ public class PlanViewRenderTests
         // 4: the person sets back what the agent decided and releases everything at once.
         await plan.ResetAgentDecisionsCommand.ExecuteAsync(null);
         var releasing = plan.ReleaseAllCommand.ExecuteAsync(null);
-        await Until(() => plan.Confirmation is not null);
-        await Until(() => Visible(window).Any(t => t.StartsWith("Kein Ausgang wird geändert", StringComparison.Ordinal)));
+        await Waiting.Until(() => plan.Confirmation is not null);
+        await Waiting.Until(() => Visible(window).Any(t => t.StartsWith("Kein Ausgang wird geändert", StringComparison.Ordinal)));
         Frame(window, shots, "13-confirm-release-all.png");
         plan.Confirmation!.AcceptCommand.Execute(null);
         await releasing;
@@ -92,29 +92,29 @@ public class PlanViewRenderTests
 
         // 5: before step 1, the summary in the words of the outcomes.
         var step1 = plan.ApplyCommand.ExecuteAsync(null);
-        await Until(() => plan.Confirmation is not null);
+        await Waiting.Until(() => plan.Confirmation is not null);
         Assert.True(plan.Confirmation!.Lines.Any(l => l.StartsWith("In den Papierkorb: 2 Aktionen", StringComparison.Ordinal)),
             string.Join(" | ", plan.Confirmation.Lines));
-        await Until(() => Visible(window).Any(t => t.StartsWith("In den Papierkorb: 2 Aktionen", StringComparison.Ordinal)));
+        await Waiting.Until(() => Visible(window).Any(t => t.StartsWith("In den Papierkorb: 2 Aktionen", StringComparison.Ordinal)));
         Frame(window, shots, "05-summary-step1.png");
         plan.Confirmation!.AcceptCommand.Execute(null);
         await step1;
         Assert.Contains(plan.AllActions, r => r.Action.State == PlanActionState.Verified);
         var step2 = plan.RemoveSourcesCommand.ExecuteAsync(null);
-        await Until(() => plan.Confirmation is not null);
+        await Waiting.Until(() => plan.Confirmation is not null);
         await UntilVisible(window, t => t == "In den Papierkorb");
         Frame(window, shots, "06-confirm-step2.png");
         plan.Confirmation!.AcceptCommand.Execute(null);
         await step2;
         Assert.Contains(plan.AllActions, r => r.Action.State == PlanActionState.Executed);
-        await Until(() => plan.HasBinHeld);
+        await Waiting.Until(() => plan.HasBinHeld);
         await UntilVisible(window, t => t.StartsWith("Im Papierkorb: ", StringComparison.Ordinal));
         Frame(window, shots, "07-executed.png");
 
         // 6: "Papierkorb leeren" asks first with count and size (#105); declined here, so the undo below still works.
         var empty = plan.EmptyBinCommand.ExecuteAsync(null);
-        await Until(() => plan.Confirmation is not null);
-        await Until(() => Visible(window).Any(t => t.StartsWith("Endgültig gelöscht werden ", StringComparison.Ordinal)));
+        await Waiting.Until(() => plan.Confirmation is not null);
+        await Waiting.Until(() => Visible(window).Any(t => t.StartsWith("Endgültig gelöscht werden ", StringComparison.Ordinal)));
         Frame(window, shots, "09-confirm-empty-bin.png");
         plan.Confirmation!.CancelCommand.Execute(null);
         await empty;
@@ -122,7 +122,7 @@ public class PlanViewRenderTests
 
         // 6: taken back.
         var undo = plan.UndoCommand.ExecuteAsync(null);
-        await Until(() => plan.Confirmation is not null);
+        await Waiting.Until(() => plan.Confirmation is not null);
         plan.Confirmation!.AcceptCommand.Execute(null);
         await undo;
         Assert.Contains(plan.AllActions, r => r.Action.State == PlanActionState.Undone);
@@ -150,12 +150,12 @@ public class PlanViewRenderTests
 
         var video = plan.AllActions.Single(r => r.Action.RelativePath == "Downloads/Ausflug_2023.mp4");
         plan.SelectedRow = video;
-        await Until(() => plan.CanPlay);
-        await Until(() => Visible(window).Any(t => t.Contains("Abspielen", StringComparison.Ordinal)));
+        await Waiting.Until(() => plan.CanPlay);
+        await Waiting.Until(() => Visible(window).Any(t => t.Contains("Abspielen", StringComparison.Ordinal)));
         if (bed.HasRealVideo)
         {
-            await Until(() => plan.HasFrames);
-            await Until(() => Visible(window).Count(t => t is "0:00" or "0:06" or "0:11") == 3);
+            await Waiting.Until(() => plan.HasFrames);
+            await Waiting.Until(() => Visible(window).Count(t => t is "0:00" or "0:06" or "0:11") == 3);
         }
         Frame(window, shots, "10-video-filmstrip.png");
 
@@ -169,12 +169,12 @@ public class PlanViewRenderTests
         Assert.Equal([video.Action.SourcePath], bed.Shell.Opened);
 
         plan.SelectedRow = plan.AllActions.Single(r => r.Action.RelativePath == "Downloads/Mietvertrag_alt.doc");
-        await Until(() => plan.HasTextPreview);
-        await Until(() => Visible(window).Any(t => t.Contains("Kaution: 900 €", StringComparison.Ordinal)));
+        await Waiting.Until(() => plan.HasTextPreview);
+        await Waiting.Until(() => Visible(window).Any(t => t.Contains("Kaution: 900 €", StringComparison.Ordinal)));
         Frame(window, shots, "11-doc-text.png");
 
         plan.SelectedRow = plan.AllActions.Single(r => r.Action.RelativePath == "Downloads/Postkarte.jfif");
-        await Until(() => plan.HasImagePreview);
+        await Waiting.Until(() => plan.HasImagePreview);
         Frame(window, shots, "12-jfif.png");
         window.Close();
     }
@@ -216,23 +216,6 @@ public class PlanViewRenderTests
 
     /// <summary>Waits for a text: a text on screen can come one round of the dispatcher after the state it shows, so a
     /// look at once fails now and then on a busy machine (19.12.2026, full test run).</summary>
-    private static async Task UntilVisible(Window window, Func<string, bool> text)
-    {
-        for (var i = 0; i < 500 && !Visible(window).Any(text); i++)
-        {
-            Dispatcher.UIThread.RunJobs();
-            await Task.Delay(10);
-        }
-        Assert.Contains(Visible(window), t => text(t));
-    }
-
-    internal static async Task Until(Func<bool> condition)
-    {
-        for (var i = 0; i < 500 && !condition(); i++)
-        {
-            Dispatcher.UIThread.RunJobs();
-            await Task.Delay(10);
-        }
-        Assert.True(condition(), "condition not met in time");
-    }
+    private static async Task UntilVisible(Window window, Func<string, bool> text) =>
+        await Waiting.Until(() => Visible(window).Any(text), () => string.Join(" | ", Visible(window)));
 }

@@ -138,10 +138,10 @@ public static class DoctorCommand
             if (!database.Ok)
                 return CommandOutcome.Fail(ExitCodes.Failure, ErrorCodes.DatabaseError, $"Database check failed: {database.Error}", result, () => Render(result));
             if (!probe.Reachable)
-                return CommandOutcome.Fail(ExitCodes.OllamaUnavailable, ErrorCodes.OllamaUnavailable, UnreachableMessage(options, probe), result, () => Render(result));
+                return CommandOutcome.Fail(ExitCodes.OllamaUnavailable, ErrorCodes.OllamaUnavailable, ModelProviders.UnavailableMessage(options, probe), result, () => Render(result));
             if (probe.Busy)
                 return CommandOutcome.Fail(ExitCodes.OllamaUnavailable, ErrorCodes.OllamaUnavailable,
-                    $"The model server at {options.BaseUrl} is refusing requests (HTTP 429 or 503). It is reachable; try again when it is free.",
+                    ModelProviders.UnavailableMessage(options, probe),
                     result, () => Render(result));
             if (modelAvailable != true)
                 return CommandOutcome.Fail(ExitCodes.Failure, ErrorCodes.ModelMissing, ModelWire.OpenAi(options)
@@ -157,16 +157,15 @@ public static class DoctorCommand
         return command;
     }
 
-    /// <summary>Names the connection and what selects it: settings of before 23.12.2026 mean Ollama without saying so.</summary>
-    private static string UnreachableMessage(OllamaOptions options, ModelEndpointProbe probe)
+    /// <summary>For a command that found the model server unusable: asks once more why, so that a missing key is not
+    /// reported as a server that is away. Without a refusal the short sentence with <c>sfo doctor</c> as the next step.</summary>
+    internal static async Task<string> WhyUnavailableAsync(IServiceProvider services, CancellationToken ct)
     {
-        if (probe.RefusedStatus is 401 or 403)
-            return $"The model server at {options.BaseUrl} refused the request (HTTP {probe.RefusedStatus}). " +
-                   $"Set the key in the environment variable {options.ApiKeyEnv ?? "named by Model.ApiKeyEnv"}.";
-        var what = probe.RefusedStatus is int status ? $"answered HTTP {status}" : "is not reachable";
-        var other = ModelWire.OpenAi(options) ? ModelProviders.Ollama : ModelProviders.OpenAiCompatible;
-        return $"The model server at {options.BaseUrl} {what} (provider {options.Provider}; " +
-               $"for the other connection set Model.Provider to {other} in settings).";
+        var options = services.GetRequiredService<OllamaOptions>();
+        var probe = await services.GetRequiredService<IOllamaService>().ProbeEndpointAsync(ct);
+        return probe.Busy || probe.RefusedStatus is not null
+            ? ModelProviders.UnavailableMessage(options, probe)
+            : $"The model server is not reachable at {ModelWire.AddressWithoutSecrets(options.BaseUrl)}. Check with: sfo doctor.";
     }
 
     private static string Render(DoctorResult r)
