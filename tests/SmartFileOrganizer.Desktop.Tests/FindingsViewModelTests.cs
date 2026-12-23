@@ -161,7 +161,7 @@ public sealed class FindingsViewModelTests : IDisposable
 
         // The root of the library is refused, the picker stays open with the reason; then an existing folder.
         var open = vm.ChangeTargetCommand.ExecuteAsync(null);
-        await Until(() => vm.TargetPicker is { Roots.Count: 1 } p && p.Roots[0].Children.Any(c => c.Label == "Fotos"));
+        await Waiting.Until(() => vm.TargetPicker is { Roots.Count: 1 } p && p.Roots[0].Children.Any(c => c.Label == "Fotos"));
         var picker = vm.TargetPicker!;
         Assert.Equal("Ziel für 3 Bilder · Urlaub Kroatien 2021", picker.Title);
         Assert.Equal("Jetzt: umziehen → Fotos (laut Zielstruktur)", picker.CurrentText);
@@ -185,7 +185,7 @@ public sealed class FindingsViewModelTests : IDisposable
         // A new folder of the person's own name, with a reason.
         vm.Note = "eigener Ordner";
         open = vm.ChangeTargetCommand.ExecuteAsync(null);
-        await Until(() => vm.TargetPicker is { Roots.Count: 1 } p && p.Roots[0].Children.Any(c => c.Label == "Fotos"));
+        await Waiting.Until(() => vm.TargetPicker is { Roots.Count: 1 } p && p.Roots[0].Children.Any(c => c.Label == "Fotos"));
         picker = vm.TargetPicker!;
         picker.SelectedFolder = picker.Roots[0].Children.Single(c => c.Label == "Fotos");
         picker.NewFolderName = "2021 Kroatien";
@@ -197,7 +197,7 @@ public sealed class FindingsViewModelTests : IDisposable
 
         // The inbox of the library.
         open = vm.ChangeTargetCommand.ExecuteAsync(null);
-        await Until(() => vm.TargetPicker is { Roots.Count: 1 } p && p.Roots[0].Children.Any(c => c.IsInbox));
+        await Waiting.Until(() => vm.TargetPicker is { Roots.Count: 1 } p && p.Roots[0].Children.Any(c => c.IsInbox));
         vm.TargetPicker!.SelectedFolder = vm.TargetPicker.Roots[0].Children.Single(c => c.IsInbox);
         await vm.TargetPicker.AcceptAsync();
         await open;
@@ -212,7 +212,7 @@ public sealed class FindingsViewModelTests : IDisposable
 
         // Cancelled: nothing changes. A sensitive finding gets no target at all.
         open = vm.ChangeTargetCommand.ExecuteAsync(null);
-        await Until(() => vm.HasTargetPicker);
+        await Waiting.Until(() => vm.HasTargetPicker);
         vm.TargetPicker!.Cancel();
         await open;
         Assert.Equal("Fotos (laut Zielstruktur)", Now().TargetText);
@@ -267,7 +267,7 @@ public sealed class FindingsViewModelTests : IDisposable
 
         // By name, typed: the search runs by itself shortly after. The words must all occur.
         main.SearchText = "rechnung pdf";
-        await Until(() => main.SearchStatus == "1 Datei");
+        await Waiting.Until(() => main.SearchStatus == "1 Datei");
         Assert.Equal(["4 Dokumente · Downloads"], Shown(vm).Select(r => r.Title));
         Assert.Equal(["Rechnung_Strom.pdf"], main.FileTable.Rows.Select(r => r.Name));
         Assert.Equal("Downloads", main.FileTable.Rows.Single().FolderText);
@@ -302,19 +302,19 @@ public sealed class FindingsViewModelTests : IDisposable
         Assert.False(main.FileTable.IsSearch);
 
         // A folder chosen in the tree ends a search too; after a search the folder before it is back.
-        await Until(() => main.FolderTree.Roots.SelectMany(r => r.Children).Any(c => c.DisplayName == "Downloads"));
+        await Waiting.Until(() => main.FolderTree.Roots.SelectMany(r => r.Children).Any(c => c.DisplayName == "Downloads"));
         var downloads = main.FolderTree.Roots.SelectMany(r => r.Children).Single(c => c.DisplayName == "Downloads");
         main.FolderTree.SelectedItem = downloads;
-        await Until(() => main.FileTable.Rows.Count == 8);
+        await Waiting.Until(() => main.FileTable.Rows.Count == 8);
         main.SearchText = "kroatien";
         await main.SearchCommand.ExecuteAsync(null);
         Assert.Equal(3, main.FileTable.Rows.Count);
         main.ClearSearchCommand.Execute(null);
-        await Until(() => main.FileTable.Rows.Count == 8 && main.Directory.Title == "Downloads");
+        await Waiting.Until(() => main.FileTable.Rows.Count == 8 && main.Directory.Title == "Downloads");
         main.SearchText = "kroatien";
         await main.SearchCommand.ExecuteAsync(null);
         main.FolderTree.SelectedItem = downloads;
-        await Until(() => main.FileTable.Rows.Count == 8);
+        await Waiting.Until(() => main.FileTable.Rows.Count == 8);
         Assert.Empty(main.SearchText);
         Assert.Equal(7, Shown(vm).Count);
     }
@@ -349,7 +349,7 @@ public sealed class FindingsViewModelTests : IDisposable
         vm.ResetFiltersCommand.Execute(null);
         main.ShowFoldersCommand.Execute(null);
         Filter(FindingQuickFilter.Duplicate).IsActive = true;
-        await Until(() => main.IsFindingsVisible && !vm.IsLoading);
+        await Waiting.Until(() => main.IsFindingsVisible && !vm.IsLoading);
         Assert.Equal(["doppelt"], Shown(vm).Select(r => r.KindLabel));
         Assert.DoesNotContain(FindingState.Rejected, vm.SelectedStateFilter.States);
     }
@@ -451,7 +451,7 @@ public sealed class FindingsViewModelTests : IDisposable
     public async Task JobBar_ShowsRoleAndStatus_AndSwitchesTheJob()
     {
         var main = await OpenAsync();
-        await Until(() => main.JobBar.Items.Count == 2 && main.JobBar.Items.Any(i => i.HasAnalysis));
+        await Waiting.Until(() => main.JobBar.Items.Count == 2 && main.JobBar.Items.Any(i => i.HasAnalysis));
         var source = main.JobBar.Items.Single(i => i.Job.Id == _bed.JobId);
         var library = main.JobBar.Items.Single(i => i.Job.Id == _bed.LibraryJobId);
         Assert.Equal(("tree", "Quelle", "Scan fertig", true), (source.Name, source.RoleLabel, source.StatusLabel, source.IsActive));
@@ -462,8 +462,8 @@ public sealed class FindingsViewModelTests : IDisposable
 
         // A library has no findings to decide: its folders open.
         main.JobBar.Selected = library;
-        await Until(() => main.IsBrowserVisible && main.FolderTree.Roots.SelectMany(r => r.Children).Any(c => c.DisplayName == "Fotos"));
-        await Until(() => !main.OpenRecentScanCommand.IsRunning);
+        await Waiting.Until(() => main.IsBrowserVisible && main.FolderTree.Roots.SelectMany(r => r.Children).Any(c => c.DisplayName == "Fotos"));
+        await Waiting.Until(() => !main.OpenRecentScanCommand.IsRunning);
         Assert.False(main.ShowFindingsCommand.CanExecute(null));
         Assert.Empty(main.Findings.Rows);
         Assert.False(main.IsSidebarVisible);
@@ -471,10 +471,10 @@ public sealed class FindingsViewModelTests : IDisposable
         main.ToggleSidebarCommand.Execute(null);
         Assert.True(main.IsSidebarVisible);
         main.JobBar.Selected = main.JobBar.Items.Single(i => i.Job.Id == _bed.JobId);
-        await Until(() => main.IsFindingsVisible && main.Findings.Rows.Count > 0 && !main.Findings.IsLoading);
+        await Waiting.Until(() => main.IsFindingsVisible && main.Findings.Rows.Count > 0 && !main.Findings.IsLoading);
         Assert.True(main.JobBar.Items.Single(i => i.Job.Id == _bed.JobId).IsActive);
         // The folder tree still reads after the findings are there; Dispose takes its database away.
-        await Until(() => !main.OpenRecentScanCommand.IsRunning);
+        await Waiting.Until(() => !main.OpenRecentScanCommand.IsRunning);
     }
 
     [AvaloniaFact]
@@ -483,7 +483,7 @@ public sealed class FindingsViewModelTests : IDisposable
         var main = await OpenAsync();
         main.ShowFoldersCommand.Execute(null);
         var tree = main.FolderTree;
-        await Until(() => tree.Roots.Count == 1 && tree.Roots[0].Children.Count == 4 && tree.Roots[0].Children.All(c => c.HasFacts));
+        await Waiting.Until(() => tree.Roots.Count == 1 && tree.Roots[0].Children.Count == 4 && tree.Roots[0].Children.All(c => c.HasFacts));
         List<string> Names() => tree.Roots[0].Children.Select(c => c.DisplayName).ToList();
         Assert.Equal(["Alte Kopien", "Downloads", "Privat", "Urlaub Kroatien 2021"], Names());
         var downloads = tree.Roots[0].Children[1];
@@ -527,15 +527,5 @@ public sealed class FindingsViewModelTests : IDisposable
         var files = Enumerable.Range(0, 100).Select(i => new FileNode { Id = i }).ToList();
         Assert.Equal([0, 25, 50, 75], FindingsViewModel.Spread(files, 4).Select(f => f.Id));
         Assert.Equal(3, FindingsViewModel.Spread(files.Take(3).ToList(), 8).Count());
-    }
-
-    private static async Task Until(Func<bool> condition)
-    {
-        for (var i = 0; i < 500 && !condition(); i++)
-        {
-            Dispatcher.UIThread.RunJobs();
-            await Task.Delay(10);
-        }
-        Assert.True(condition(), "condition not met in time");
     }
 }

@@ -32,18 +32,18 @@ public class BrowserViewRenderTests
         var job = (await services.GetRequiredService<ScanJobService>().GetJobAsync(bed.JobId))!;
         await main.OpenRecentScanCommand.ExecuteAsync(job);
         main.ShowFoldersCommand.Execute(null); // a finished source job opens with its findings
-        await Until(() => main.FolderTree.Roots.SelectMany(r => r.Children).Count(c => c.HasFacts) == 3);
+        await Waiting.Until(() => main.FolderTree.Roots.SelectMany(r => r.Children).Count(c => c.HasFacts) == 3);
 
         // 1: the tree with verdict, retention and size; Downloads selected, two photos checked for a common category.
         var downloads = main.FolderTree.Roots.SelectMany(r => r.Children).Single(c => c.DisplayName == "Downloads");
         main.FolderTree.SelectedItem = downloads;
-        await Until(() => main.Directory.Title == "Downloads" && main.FileTable.Rows.Count == 4);
+        await Waiting.Until(() => main.Directory.Title == "Downloads" && main.FileTable.Rows.Count == 4);
         foreach (var row in main.FileTable.Rows.Where(r => r.Name.StartsWith("IMG_", StringComparison.Ordinal)))
             row.IsChecked = true;
         main.FileTable.BulkCategory = FileCategory.Screenshot;
         main.FileTable.SelectedRow = main.FileTable.Rows.Single(r => r.Name == "Einkaufsliste.txt");
-        await Until(() => main.FileDetail.HasTextPreview);
-        await Until(() => Visible(window).Contains("einheitlich") && Visible(window).Contains("2 Dateien ausgewählt"));
+        await Waiting.Until(() => main.FileDetail.HasTextPreview);
+        await Waiting.Until(() => Visible(window).Contains("einheitlich") && Visible(window).Contains("2 Dateien ausgewählt"));
         Assert.Contains(Visible(window), t => t == "gemischt");
         Assert.Contains(Visible(window), t => t == "1 sensibel");
         Assert.Contains(Visible(window), t => t.StartsWith("Begründung: ", StringComparison.Ordinal));
@@ -57,18 +57,18 @@ public class BrowserViewRenderTests
         main.Directory.SelectedVerdict = main.Directory.VerdictOptions.Single(o => o.Kind == DirectoryVerdictKind.Uniform);
         main.Directory.SelectedRetention = DirectoryBannerViewModel.RetentionOptions.Single(o => o.Value == RetentionValue.Keep);
         main.Directory.Note = "nur Fotos vom Sommer";
-        await Until(() => Visible(window).Any(t => t.StartsWith("Gleichartiger Inhalt", StringComparison.Ordinal)));
+        await Waiting.Until(() => Visible(window).Any(t => t.StartsWith("Gleichartiger Inhalt", StringComparison.Ordinal)));
         Frame(window, shots, "15-folder-verdict-edit.png");
         await main.Directory.SaveOverrideCommand.ExecuteAsync(null);
-        await Until(() => Visible(window).Any(t => t.StartsWith("Von Hand gesetzt am ", StringComparison.Ordinal)));
+        await Waiting.Until(() => Visible(window).Any(t => t.StartsWith("Von Hand gesetzt am ", StringComparison.Ordinal)));
         Assert.True(downloads.IsOverridden);
 
         // 3: a sensitive file: its preview waits for the click.
         var privat = main.FolderTree.Roots.SelectMany(r => r.Children).Single(c => c.DisplayName == "Privat");
         main.FolderTree.SelectedItem = privat;
-        await Until(() => main.FileTable.Rows.Count == 1);
+        await Waiting.Until(() => main.FileTable.Rows.Count == 1);
         main.FileTable.SelectedRow = main.FileTable.Rows.Single();
-        await Until(() => Visible(window).Any(t => t.StartsWith(BrowserDisplay.AccessDataHint, StringComparison.Ordinal)));
+        await Waiting.Until(() => Visible(window).Any(t => t.StartsWith(BrowserDisplay.AccessDataHint, StringComparison.Ordinal)));
         Frame(window, shots, "16-sensitive-file.png");
         window.Close();
     }

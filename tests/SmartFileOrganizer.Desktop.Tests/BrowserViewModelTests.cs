@@ -32,7 +32,7 @@ public class BrowserViewModelTests : IDisposable
         var main = _bed.GuiServices().GetRequiredService<MainViewModel>();
         var job = (await _bed.GuiServices().GetRequiredService<ScanJobService>().GetJobAsync(_bed.JobId))!;
         await main.OpenRecentScanCommand.ExecuteAsync(job);
-        await Until(() => Folder(main, "Downloads") is { HasFacts: true });
+        await Waiting.Until(() => Folder(main, "Downloads") is { HasFacts: true });
         return main;
     }
 
@@ -43,7 +43,7 @@ public class BrowserViewModelTests : IDisposable
     {
         var folder = Folder(main, name)!;
         main.FolderTree.SelectedItem = folder;
-        await Until(() => main.Directory.Title == name && main.FileTable.Rows.Count > 0 && !main.FileTable.IsLoading);
+        await Waiting.Until(() => main.Directory.Title == name && main.FileTable.Rows.Count > 0 && !main.FileTable.IsLoading);
         return folder;
     }
 
@@ -211,7 +211,7 @@ public class BrowserViewModelTests : IDisposable
         var detail = main.FileDetail;
 
         main.FileTable.SelectedRow = main.FileTable.Rows.Single(r => r.Name == "Rechnung_Strom.pdf");
-        await Until(() => detail.Name == "Rechnung_Strom.pdf");
+        await Waiting.Until(() => detail.Name == "Rechnung_Strom.pdf");
         Assert.Equal("Finanzen", detail.SensitiveText);
         Assert.True(detail.IsPreviewLocked);
         Assert.False(detail.HasTextPreview || detail.HasImagePreview || detail.HasPreviewMessage);
@@ -221,15 +221,15 @@ public class BrowserViewModelTests : IDisposable
 
         // Another file and back: locked again.
         main.FileTable.SelectedRow = main.FileTable.Rows.Single(r => r.Name == "Einkaufsliste.txt");
-        await Until(() => detail.HasTextPreview);
+        await Waiting.Until(() => detail.HasTextPreview);
         Assert.False(detail.IsSensitive);
         Assert.Contains("Batterien", detail.TextPreview);
         main.FileTable.SelectedRow = main.FileTable.Rows.Single(r => r.Name == "Rechnung_Strom.pdf");
-        await Until(() => detail.IsPreviewLocked);
+        await Waiting.Until(() => detail.IsPreviewLocked);
 
         await SelectAsync(main, "Privat");
         main.FileTable.SelectedRow = main.FileTable.Rows.Single();
-        await Until(() => detail.Name == "passwoerter.txt");
+        await Waiting.Until(() => detail.Name == "passwoerter.txt");
         Assert.False(detail.IsPreviewLocked);
         Assert.False(detail.HasTextPreview);
         Assert.StartsWith(BrowserDisplay.AccessDataHint, detail.PreviewMessage);
@@ -266,15 +266,5 @@ public class BrowserViewModelTests : IDisposable
         main.PickSaveFileDialog = _ => Task.FromResult<string?>(null);
         await main.ExportCsvCommand.ExecuteAsync(null);
         Assert.StartsWith("CSV-Export fertig", main.ExportStatusText);
-    }
-
-    private static async Task Until(Func<bool> condition)
-    {
-        for (var i = 0; i < 500 && !condition(); i++)
-        {
-            Dispatcher.UIThread.RunJobs();
-            await Task.Delay(10);
-        }
-        Assert.True(condition(), "condition not met in time");
     }
 }
