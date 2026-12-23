@@ -171,6 +171,7 @@ public static class DirectoryVerdictRules
         DirectoryNode dir, DirectoryProfile profile, IReadOnlyList<DirectoryVerdict?> children)
     {
         // A folder the scan could not read has no verdict and never gets one from a rerun of the rules: it is left out.
+        var unread = children.Count(c => c?.Rule == ScanError);
         children = children.Where(c => c?.Rule != ScanError).ToList();
         var missing = children.Count(c => c is null || c.Verdict is null);
         if (missing > 0)
@@ -188,7 +189,8 @@ public static class DirectoryVerdictRules
 
         var judged = children.Select(c => c!).ToList();
         var content = judged.Where(c => c.Verdict != DirectoryVerdictKind.Empty).ToList();
-        if (judged.Count == 0)
+        // Empty is only what was read whole: with an unread subfolder nothing says there is no content.
+        if (judged.Count == 0 || content.Count == 0 && unread > 0)
         {
             return new DirectoryVerdict
             {
@@ -197,7 +199,9 @@ public static class DirectoryVerdictRules
                 Rule = ScanError,
                 Profile = profile,
                 JudgedAt = DateTime.UtcNow,
-                Error = "No direct files, and the scan could read none of the subdirectories; no verdict without content."
+                Error = judged.Count == 0
+                    ? "No direct files, and the scan could read none of the subdirectories; no verdict without content."
+                    : $"No direct files, and the scan could not read {unread} of the subdirectories; the others are empty. No verdict without content."
             };
         }
         if (content.Count == 0)
