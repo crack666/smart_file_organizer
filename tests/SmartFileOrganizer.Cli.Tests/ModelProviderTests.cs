@@ -120,6 +120,47 @@ public class ModelProviderTests : IDisposable
         Assert.DoesNotContain(server.Bodies, body => body.Contains(secret, StringComparison.Ordinal));
     }
 
+    /// <summary>A fresh setup without any settings goes through the OpenAI-compatible connection
+    /// (https://github.com/crack666/smart_file_organizer/issues/145); Ollama is one setting or option away.</summary>
+    [Theory]
+    [InlineData(null, "openai_compatible")]
+    [InlineData("""{ "Ollama": { "SummaryLanguage": "German" } }""", "openai_compatible")]
+    [InlineData("""{ "Model": { "Provider": "ollama" } }""", "ollama")]
+    [InlineData("""{ "Ollama": { "BaseUrl": "http://model-server.test:11999", "Model": "fake-model" } }""", "ollama")]
+    public async Task WithoutANamedProvider_AFreshRunIsOpenAi_AndOlderOllamaSettingsStayOllama(string? settings, string expected)
+    {
+        var server = new FakeModelServer();
+        var dbDir = Path.Combine(_dir, "db-fresh");
+        Directory.CreateDirectory(dbDir);
+        if (settings is not null)
+            File.WriteAllText(Path.Combine(dbDir, "settings.json"), settings);
+
+        var run = await Analyse(expected, server, Path.Combine(dbDir, "data.db"));
+
+        Assert.NotEmpty(run.Categories);
+        Assert.All(run.Categories, row => Assert.Equal("document", row.Category));
+        var prefix = expected == "ollama" ? "/api/" : "/v1/";
+        Assert.All(run.Paths, path => Assert.StartsWith(prefix, path, StringComparison.Ordinal));
+        Assert.Contains(run.Paths, path => path.EndsWith(expected == "ollama" ? "/api/chat" : "/v1/chat/completions", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Doctor_OnAFreshSetup_NamesTheProvider_AndTheOptionSwitchesIt()
+    {
+        var server = new FakeModelServer { Mode = FakeServerMode.Refusing };
+        var db = Path.Combine(_dir, "db-doctor", "data.db");
+
+        var fresh = await Sfo(server, db, "doctor", "--json");
+        Assert.Equal(ExitCodes.OllamaUnavailable, fresh.ExitCode);
+        Assert.Equal("openai_compatible", fresh.Json().GetProperty("result").GetProperty("provider").GetString());
+        Assert.Contains("Model.Provider to ollama", fresh.Json().GetProperty("error").GetProperty("message").GetString(), StringComparison.Ordinal);
+
+        server.Mode = FakeServerMode.Up;
+        var chosen = await Sfo(server, db, "--provider", "ollama", "doctor", "--json");
+        Assert.Equal("ollama", chosen.Json().GetProperty("result").GetProperty("provider").GetString());
+        Assert.Equal("/api/tags", server.Paths[^1]);
+    }
+
     private async Task<AnalyseRun> Analyse(string provider, FakeModelServer? server = null, string? db = null)
     {
         server ??= new FakeModelServer();
@@ -199,6 +240,22 @@ public class ModelProviderTests : IDisposable
 public class ModelWireTests
 {
     [Fact]
+    public void Address_FollowsTheProvider_UntilOneIsNamed()
+    {
+        var options = new OllamaOptions();
+        Assert.Equal(ModelProviders.OpenAiCompatible, options.Provider);
+        Assert.Equal("http://localhost:4000", options.BaseUrl);
+        options.ApplySelection(profile: null, provider: "ollama");
+        Assert.Equal("http://localhost:11434", options.BaseUrl);
+
+        options.FallbackBaseUrl = "http://fallback.test";
+        Assert.Equal("http://fallback.test", options.BaseUrl);
+        options.BaseUrl = "http://named.test";
+        options.ApplySelection(profile: null, provider: "openai_compatible");
+        Assert.Equal("http://named.test", options.BaseUrl);
+    }
+
+    [Fact]
     public void EstimateSlots_TreatsAFastServerAsParallel_AndAQueueAsOne()
     {
         Assert.Equal(4, ModelWire.EstimateSlots(4, TimeSpan.FromMilliseconds(10), TimeSpan.FromMilliseconds(12)));
@@ -260,11 +317,12 @@ public class ModelWireTests
         Assert.Contains("\"metadata\"", openaiBody, StringComparison.Ordinal);
         Assert.Contains("\"think\":false", openaiBody, StringComparison.Ordinal);
         Assert.Contains("response_format", openaiBody, StringComparison.Ordinal);
+        Assert.Contains("\"max_tokens\":32", openaiBody, StringComparison.Ordinal);
         Assert.DoesNotContain("s3cret-model-key", openaiBody, StringComparison.Ordinal);
         Assert.Equal("Bearer", openaiRequest.Headers.Authorization?.Scheme);
         Assert.Equal("s3cret-model-key", openaiRequest.Headers.Authorization?.Parameter);
 
-        var ollama = new OllamaOptions { NumCtx = 4096 };
+        var ollama = new OllamaOptions { Provider = ModelProviders.Ollama, NumCtx = 4096 };
         using var ollamaRequest = ModelWire.Create(ollama, new ModelChatRequest
         {
             Model = "m",

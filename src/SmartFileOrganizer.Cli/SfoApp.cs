@@ -10,7 +10,7 @@ public static class SfoApp
 {
     public static RootCommand BuildRoot(CliHost host, GlobalOptions globals)
     {
-        var root = new RootCommand("Smart File Organizer: scan folders into a local database and analyse them with a local Ollama model.");
+        var root = new RootCommand("Smart File Organizer: scan folders into a local database and analyse them with a local model.");
         foreach (var option in globals.All)
             root.Options.Add(option);
 

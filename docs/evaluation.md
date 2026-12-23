@@ -10,7 +10,7 @@ and model comparison build on it: https://github.com/crack666/smart_file_organiz
 
 ## Run it
 
-With the local model (needs Ollama and the GPU; use a scratch database, not your real one):
+With the local model (needs the model server and the GPU; use a scratch database, not your real one):
 
 ```bash
 sfo eval generate ~/sfo-eval                          # once: corpus and truth.json

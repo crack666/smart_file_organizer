@@ -7,6 +7,7 @@ using SmartFileOrganizer.Desktop.Services;
 using SmartFileOrganizer.Domain.Interfaces;
 using SmartFileOrganizer.Domain.Models;
 using SmartFileOrganizer.Hosting;
+using SmartFileOrganizer.Infrastructure.ModelServer;
 using SmartFileOrganizer.Infrastructure.Ollama;
 
 namespace SmartFileOrganizer.Desktop.ViewModels;
@@ -157,7 +158,7 @@ public partial class MainViewModel : ViewModelBase
     [ObservableProperty] private string _ollamaBaseUrl = string.Empty;
     [ObservableProperty] private string _ollamaKeepAlive = string.Empty;
     [ObservableProperty] private string _ollamaParallelRequests = "1";
-    [ObservableProperty] private string _ollamaStatusText = "Ollama settings loaded.";
+    [ObservableProperty] private string _ollamaStatusText = "Model settings loaded.";
     [ObservableProperty] private bool _isLoadingOllamaModels;
     [ObservableProperty] private bool _isSavingOllamaSettings;
 
@@ -635,7 +636,7 @@ public partial class MainViewModel : ViewModelBase
     private async Task RefreshOllamaModelsAsync()
     {
         IsLoadingOllamaModels = true;
-        OllamaStatusText = "Loading local Ollama models…";
+        OllamaStatusText = "Loading the models of the server…";
 
         try
         {
@@ -647,15 +648,18 @@ public partial class MainViewModel : ViewModelBase
 
             SelectedOllamaModel = AvailableOllamaModels.FirstOrDefault(m =>
                                       string.Equals(m.Name, _ollamaOptions.Model, StringComparison.OrdinalIgnoreCase))
-                                  ?? AvailableOllamaModels.FirstOrDefault();
+                                  // An OpenAI-compatible server may also list models of a cloud: never pick one unasked.
+                                  ?? (ModelProviders.IsOpenAi(_ollamaOptions.Provider) ? null : AvailableOllamaModels.FirstOrDefault());
 
-            OllamaStatusText = AvailableOllamaModels.Count > 0
-                ? $"Loaded {AvailableOllamaModels.Count} model(s) from Ollama."
-                : "No local Ollama models found.";
+            OllamaStatusText = AvailableOllamaModels.Count == 0
+                ? "The model server lists no models."
+                : SelectedOllamaModel is null
+                    ? $"The model server does not offer {_ollamaOptions.Model}; choose one of its {AvailableOllamaModels.Count} model(s)."
+                    : $"Loaded {AvailableOllamaModels.Count} model(s) from the model server.";
         }
         catch (Exception ex)
         {
-            OllamaStatusText = $"Failed to load Ollama models: {ex.Message}";
+            OllamaStatusText = $"Failed to load the models: {ex.Message}";
         }
         finally
         {
@@ -693,11 +697,11 @@ public partial class MainViewModel : ViewModelBase
 
             await _ollamaSettingsService.SaveAsync();
 
-            OllamaStatusText = $"Saved Ollama settings. Active model: {_ollamaOptions.Model}, parallel requests: {_ollamaOptions.MaxParallelRequests}";
+            OllamaStatusText = $"Saved model settings. Active model: {_ollamaOptions.Model}, parallel requests: {_ollamaOptions.MaxParallelRequests}";
         }
         catch (Exception ex)
         {
-            OllamaStatusText = $"Saving Ollama settings failed: {ex.Message}";
+            OllamaStatusText = $"Saving the model settings failed: {ex.Message}";
         }
         finally
         {

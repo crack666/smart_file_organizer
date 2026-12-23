@@ -247,7 +247,7 @@ public class SensitivePersistenceTests : IDisposable
     private static async Task<(FileClassification Result, string Request)> ClassifyWithAnswerAsync(string modelJson)
     {
         var handler = new CannedHandler(modelJson);
-        var service = new OllamaService(new HttpClient(handler), new OllamaOptions(), NullLogger<OllamaService>.Instance);
+        var service = new OllamaService(new HttpClient(handler), new OllamaOptions { Provider = "ollama" }, NullLogger<OllamaService>.Instance);
         var result = await service.ClassifyAsync(new OllamaClassificationInput
         {
             File = new FileNode { Id = 1, Name = "scan.pdf", Extension = ".pdf", FileType = FileType.Document }

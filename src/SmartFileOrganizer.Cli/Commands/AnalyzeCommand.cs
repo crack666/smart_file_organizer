@@ -47,7 +47,7 @@ public static class AnalyzeCommand
         phase.AcceptOnlyFromAmong([.. PhaseNames.Keys]);
         var parallel = new Option<int?>("--parallel")
         {
-            Description = "Concurrent Ollama requests for this run (1-8). Default: Ollama.MaxParallelRequests from settings.",
+            Description = "Concurrent model requests for this run (1-8). Default: Model.Parallel, else Ollama.MaxParallelRequests from settings.",
             HelpName = "n"
         };
         parallel.Validators.Add(r =>
@@ -57,7 +57,7 @@ public static class AnalyzeCommand
         });
         var model = new Option<string?>("--model")
         {
-            Description = "Ollama model for this run. Default: Ollama.Model from settings. Not saved.",
+            Description = "Model for this run. Default: the model in settings. Not saved.",
             HelpName = "name"
         };
 
@@ -137,7 +137,7 @@ public static class AnalyzeCommand
             if (!run.OllamaAvailable)
             {
                 return CommandOutcome.Fail(ExitCodes.OllamaUnavailable, ErrorCodes.OllamaUnavailable,
-                    $"Ollama is not reachable at {ollama.BaseUrl}. Check with: sfo doctor");
+                    $"The model server is not reachable at {ollama.BaseUrl}. Check with: sfo doctor");
             }
 
             var result = new AnalyzeResult(

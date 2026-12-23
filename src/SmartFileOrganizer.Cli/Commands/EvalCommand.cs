@@ -74,17 +74,17 @@ public static class EvalCommand
         };
         var stub = new Option<string?>("--stub")
         {
-            Description = "Answer from this file instead of Ollama (same shape as truth.json; the truth itself is a perfect answer sheet). For checking the evaluation without a model.",
+            Description = "Answer from this file instead of the model (same shape as truth.json; the truth itself is a perfect answer sheet). For checking the evaluation without a model.",
             HelpName = "answers.json"
         };
         var model = new Option<string?>("--model")
         {
-            Description = "Ollama model for this run. Default: Ollama.Model from settings. Not saved.",
+            Description = "Model for this run. Default: the model in settings. Not saved.",
             HelpName = "name"
         };
         var parallel = new Option<int?>("--parallel")
         {
-            Description = "Concurrent Ollama requests for this run (1-8). Default: Ollama.MaxParallelRequests.",
+            Description = "Concurrent model requests for this run (1-8). Default: Model.Parallel, else Ollama.MaxParallelRequests.",
             HelpName = "n"
         };
         parallel.Validators.Add(r =>
@@ -208,7 +208,7 @@ public static class EvalCommand
         ct.ThrowIfCancellationRequested();
         if (!run.OllamaAvailable)
             return CommandOutcome.Fail(ExitCodes.OllamaUnavailable, ErrorCodes.OllamaUnavailable,
-                $"Ollama is not reachable at {ollama.BaseUrl}. Check with: sfo doctor, or use --stub for a run without a model.");
+                $"The model server is not reachable at {ollama.BaseUrl}. Check with: sfo doctor, or use --stub for a run without a model.");
 
         // With findings.json next to the truth, the findings are measured too: they need the duplicates and the
         // bundles, which cost no model call. Without a library, not_backed_up is not computed.
@@ -283,7 +283,7 @@ public static class EvalCommand
         {
             ct.ThrowIfCancellationRequested();
             return CommandOutcome.Fail(ExitCodes.OllamaUnavailable, ErrorCodes.OllamaUnavailable,
-                $"Ollama is not reachable at {ollama.BaseUrl}. Check with: sfo doctor, or use --stub for a run without a model.");
+                $"The model server is not reachable at {ollama.BaseUrl}. Check with: sfo doctor, or use --stub for a run without a model.");
         }
 
         var started = DateTime.UtcNow;

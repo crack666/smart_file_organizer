@@ -203,13 +203,13 @@ public class HostingTests : IDisposable
     }
 
     /// <summary>
-    /// The guard of the test projects: the model server address falls back to SFO_OLLAMA_URL (a dead port here), not
+    /// The guard of the test projects: the model server address falls back to SFO_MODEL_URL (a dead port here), not
     /// to the shipped default, and an address in settings.json still wins, so tests with a stand-in keep theirs.
     /// </summary>
     [Fact]
     public async Task ModelServerAddress_DefaultsToTheEnvironment_SettingsStillWin()
     {
-        Assert.Equal(NoRealModelServer.DeadAddress, Environment.GetEnvironmentVariable(SmartFileOrganizerHostOptions.OllamaUrlVariable));
+        Assert.Equal(NoRealModelServer.DeadAddress, Environment.GetEnvironmentVariable(SmartFileOrganizerHostOptions.ModelUrlVariable));
         await using (var provider = BuildProvider())
             Assert.Equal(NoRealModelServer.DeadAddress, provider.GetRequiredService<SmartFileOrganizer.Infrastructure.Ollama.OllamaOptions>().BaseUrl);
 
@@ -218,6 +218,43 @@ public class HostingTests : IDisposable
             """{ "Ollama": { "BaseUrl": "http://model-server.test:11999" } }""");
         await using (var provider = BuildProvider())
             Assert.Equal("http://model-server.test:11999", provider.GetRequiredService<SmartFileOrganizer.Infrastructure.Ollama.OllamaOptions>().BaseUrl);
+    }
+
+    /// <summary>
+    /// Saving in the desktop app keeps what it does not know (key, profiles, other sections), and the provider in use
+    /// survives a reload: a fresh setup stays OpenAI-compatible, older Ollama settings stay Ollama
+    /// (https://github.com/crack666/smart_file_organizer/issues/145).
+    /// </summary>
+    [Theory]
+    [InlineData("""{ /* a comment */ "Model": { "ApiKeyEnv": "MY_KEY", "NumCtx": 8192 }, "Sensitive": { "Disclosure": "names" } }""", "openai_compatible")]
+    [InlineData("""{ "Ollama": { "BaseUrl": "http://old.test:11434", "Model": "old", "ClassificationMaxAnswerTokens": 700 } }""", "ollama")]
+    public async Task SavingSettings_KeepsProviderAndUnknownValues(string before, string provider)
+    {
+        var settings = Path.Combine(Path.GetDirectoryName(_dbPath)!, "settings.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(settings)!);
+        File.WriteAllText(settings, before);
+
+        await using (var first = BuildProvider())
+        {
+            var options = first.GetRequiredService<SmartFileOrganizer.Infrastructure.Ollama.OllamaOptions>();
+            Assert.Equal(provider, options.Provider);
+            options.Model = "chosen";
+            options.BaseUrl = "http://new.test";
+            options.MaxParallelRequests = 3;
+            await first.GetRequiredService<OllamaSettingsService>().SaveAsync();
+        }
+
+        await using var second = BuildProvider();
+        var loaded = second.GetRequiredService<SmartFileOrganizer.Infrastructure.Ollama.OllamaOptions>();
+        Assert.Equal((provider, "chosen", "http://new.test", 3),
+            (loaded.Provider, loaded.Model, loaded.BaseUrl, loaded.MaxParallelRequests));
+        if (provider == "ollama")
+        {
+            Assert.Equal(700, loaded.ClassificationMaxAnswerTokens);
+            return;
+        }
+        Assert.Equal(("MY_KEY", (int?)8192), (loaded.ApiKeyEnv, loaded.NumCtx));
+        Assert.Contains("\"Disclosure\": \"names\"", File.ReadAllText(settings), StringComparison.Ordinal);
     }
 
     [Fact]

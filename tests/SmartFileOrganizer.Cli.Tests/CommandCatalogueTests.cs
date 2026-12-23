@@ -178,7 +178,7 @@ public class CommandCatalogueTests : IDisposable
                 ConfigureServices = services =>
                 {
                     services.AddHttpClient<IOllamaService, OllamaService>()
-                        .ConfigurePrimaryHttpMessageHandler(() => new EchoingOllamaHandler());
+                        .ConfigurePrimaryHttpMessageHandler(() => new EchoingModelHandler());
                     // The temp folder lies in the user profile, which is a protected place on a real machine.
                     services.AddSingleton<IProtectedPlaces>(new NoProtectedPlaces());
                 }

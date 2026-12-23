@@ -12,13 +12,32 @@ public static class ModelProviders
     public const string Ollama = "ollama";
     public const string OpenAiCompatible = "openai_compatible";
 
+    /// <summary>The connection of a run whose settings name none (since 23.12.2026, before that <see cref="Ollama"/>).</summary>
+    public const string Default = OpenAiCompatible;
+
+    /// <summary>The address used when the settings name none: port 4000 of a LiteLLM proxy, or the port of Ollama.</summary>
+    public static string DefaultBaseUrl(string? provider) =>
+        IsOpenAi(Canonical(provider)) ? "http://localhost:4000" : "http://localhost:11434";
+
+    /// <summary>
+    /// The connection the settings mean. Without a named provider, an address or model in the section <c>Ollama</c>
+    /// (or <c>SFO_OLLAMA_URL</c>) means Ollama: until 23.12.2026 such settings needed no provider, and the desktop app
+    /// wrote exactly these two. Everything else gets <see cref="Default"/>.
+    /// </summary>
+    public static string FromSettings(string? named, string? ollamaBaseUrl, string? ollamaModel) =>
+        !string.IsNullOrWhiteSpace(named) ? Canonical(named)
+        : !string.IsNullOrWhiteSpace(ollamaBaseUrl) || !string.IsNullOrWhiteSpace(ollamaModel) ? Ollama
+        : Default;
+
     public static bool IsOpenAi(string? provider) =>
         string.Equals(provider, OpenAiCompatible, StringComparison.OrdinalIgnoreCase);
 
-    /// <summary><see cref="Ollama"/> or <see cref="OpenAiCompatible"/>; anything else is a settings error.</summary>
+    /// <summary><see cref="Ollama"/> or <see cref="OpenAiCompatible"/>, <see cref="Default"/> for none; anything else is a settings error.</summary>
     public static string Canonical(string? provider)
     {
-        if (string.IsNullOrWhiteSpace(provider) || string.Equals(provider, Ollama, StringComparison.OrdinalIgnoreCase))
+        if (string.IsNullOrWhiteSpace(provider))
+            return Default;
+        if (string.Equals(provider, Ollama, StringComparison.OrdinalIgnoreCase))
             return Ollama;
         if (IsOpenAi(provider))
             return OpenAiCompatible;

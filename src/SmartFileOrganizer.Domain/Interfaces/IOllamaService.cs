@@ -77,4 +77,5 @@ public interface IOllamaService
 /// <summary>Result of one cheap reachability check of the model server.</summary>
 /// <param name="Reachable">The server answered, including a refusal.</param>
 /// <param name="Busy">The answer was HTTP 429 or 503.</param>
-public readonly record struct ModelEndpointProbe(bool Reachable, bool Busy);
+/// <param name="RefusedStatus">The HTTP status of another refusal, for example 401 without a key; null without one.</param>
+public readonly record struct ModelEndpointProbe(bool Reachable, bool Busy, int? RefusedStatus = null);

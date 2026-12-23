@@ -21,7 +21,7 @@ Accepted by every command.
 | `--json` | Write exactly one JSON document to stdout. |
 | `--progress none\|text\|jsonl` | Progress on stderr. Default `text`, or `none` with `--json`. |
 | `--db <path>` | SQLite database. Overrides `SFO_DB`. |
-| `--provider <name>` | Model connection for this run: `ollama` (default) or `openai_compatible`. Not saved. |
+| `--provider <name>` | Model connection for this run: `openai_compatible` (default) or `ollama`. Not saved. |
 | `--profile <name>` | Named set from `Model.Profiles` in settings: provider, model, context size, temperature and parallelism. Not saved. |
 | `-v`, `--verbose` | Log at information level on stderr (default: warnings and errors). Prompts and model answers never go to stderr; with `--verbose` they are written at debug level to `sfo-debug.log` next to the database (appended, rotated to `sfo-debug.log.1` above 50 MB). For a marked file even that file holds a placeholder instead of prompt and answer. |
 | `-h`, `--help` | Help for the command. |
@@ -31,8 +31,9 @@ Database and settings are found as described in
 the per-user default. With a redirected database, settings are read from `settings.json` next
 to it (or from `SFO_SETTINGS`), so a scratch database never touches the user's settings.
 The CLI never writes `settings.json`; `--model` and `--parallel` apply to one run only.
-`SFO_OLLAMA_URL` replaces the shipped default address of the model server (`http://localhost:11434`) when
-`settings.json` names none; an address in `settings.json` always wins. The test projects set it to a dead port.
+`SFO_MODEL_URL` replaces the default address of the model server when `settings.json` names none; an address in
+`settings.json` always wins. The test projects set it to a dead port. `SFO_OLLAMA_URL` counts as `Ollama.BaseUrl`
+in `settings.json` would, so it also selects Ollama when no provider is named.
 
 ## Commands
 
@@ -142,8 +143,8 @@ phase skips work already stored, so running it again after Ctrl+C or an error co
 | Option | Meaning |
 |---|---|
 | `--phase <name>` | `pre_assessment`, `classification`, `summary` or `all` (default). Repeatable; phases always run in this order. |
-| `--parallel <n>` | Concurrent Ollama requests, 1 to 8. Default: `Ollama.MaxParallelRequests`. |
-| `--model <name>` | Ollama model for this run. Default: `Ollama.Model`. |
+| `--parallel <n>` | Concurrent model requests, 1 to 8. Default: `Model.Parallel`, else `Ollama.MaxParallelRequests`. |
+| `--model <name>` | Model for this run. Default: the model in settings. |
 | `--against <job>` | A `library` job: the stored comparison of this job against it (`sfo compare <job> --against <library>`) decides what is left out. Repeatable for a library with several roots: a file `backed_up` in any of them is left out. Files with `backed_up` are not classified; folders whose every file below is `backed_up` (`backed_up_share` 1.0) get no pre-assessment and no summary. `new`, `differs` and `error` are judged as usual. Without the option the whole job is analysed, and the marks of an earlier run with `--against` are released, so the files are judged again. Fails with `comparison_not_found` (1) when the comparison with one of them is not stored. |
 | `--retry-errors` | Classification: try files that failed in an earlier run again. Files with a result are never called again; files still pending are judged as in any run; files a person corrected are left alone. Summary: write again the summaries that failed and those older than the results they rest on, so the folder of a retried file gets a summary that knows it. Failed directory verdicts (phase 1) are asked again in every run, with or without this option. |
 
@@ -533,14 +534,18 @@ hashing on the storage device itself.
 
 ### Model connection
 
-`Ollama` in settings is the direct connection: base address, model name, timeouts, `num_predict` limits
-and how many calls `sfo` sends at once (`MaxParallelRequests`). `Model` overrides it when a value is set.
+`sfo` talks to an OpenAI-compatible server (LiteLLM, llama-server, vLLM and others) unless the settings choose
+Ollama. `Model` in settings is the connection. `Ollama` holds the limits both connections use (`TimeoutSeconds`,
+`MaxRetries`, answer limits, `MaxParallelRequests`) and `KeepAlive`, which only Ollama gets. An address or
+a model name can stand there too; `Model` overrides them.
 
 | Field | Meaning |
 |---|---|
-| `Provider` | `ollama` (default) or `openai_compatible`. No silent fallback from one to the other. |
-| `BaseUrl`, `Model`, `Parallel`, `NumCtx`, `Temperature` | Override the `Ollama` values. `NumCtx` is `num_ctx` (Ollama option, or a field of the same name on the OpenAI path). |
-| `ApiKey` | Sent as `Authorization: Bearer`. Prefer `ApiKeyEnv`, the name of an environment variable. The value is never printed and never stored in an eval run. |
+| `Provider` | `openai_compatible` (default since 23.12.2026, before that `ollama`) or `ollama`. No silent fallback from one to the other. |
+| `BaseUrl` | Address, with or without `/v1`. Default `http://localhost:4000` (the port of LiteLLM), with `ollama` `http://localhost:11434`. |
+| `Model` | A name the server lists. Default `qwen3.8:27b`; behind a proxy use the name of its pool. |
+| `Parallel`, `NumCtx`, `Temperature` | `Parallel` overrides `Ollama.MaxParallelRequests` (4). `NumCtx` is `num_ctx` (Ollama option, or a field of the same name on the OpenAI path). |
+| `ApiKey` | Sent as `Authorization: Bearer`. Prefer `ApiKeyEnv`, the name of an environment variable (default `SFO_MODEL_API_KEY`). The value is never printed and never stored in an eval run. |
 | `ExtraBody` | Object merged into every request. Use it for what a broker does not pass through (thinking off, keep-alive). |
 | `Metadata` | Object sent as `metadata`, so a broker can tell callers apart. |
 | `Profiles` | Named sets of the fields above. `sfo --profile tight` applies one for that run only. |
@@ -548,9 +553,9 @@ and how many calls `sfo` sends at once (`MaxParallelRequests`). `Model` override
 ```json
 {
   "Model": {
-    "Provider": "openai_compatible",
     "BaseUrl": "http://127.0.0.1:4000",
-    "ApiKeyEnv": "SFO_MODEL_API_KEY",
+    "Model": "local-batch",
+    "Parallel": 4,
     "NumCtx": 16384,
     "Temperature": 0,
     "Metadata": { "caller": "sfo" },
@@ -559,13 +564,32 @@ and how many calls `sfo` sends at once (`MaxParallelRequests`). `Model` override
 }
 ```
 
+**Settings from before 23.12.2026** that name no provider keep working: an address or a model under `Ollama` still
+means Ollama, as it did when Ollama was the default. To move them to the new connection, set `Model.Provider` to
+`openai_compatible` together with `Model.BaseUrl` and `Model.Model`; without these the values under `Ollama` are used.
+Settings with a `Model` section but no provider, and nothing about the connection under `Ollama`, now use the default.
+
+To use Ollama in a new setup:
+
+```json
+{ "Model": { "Provider": "ollama", "Model": "qwen3.8:27b" } }
+```
+
+**Thinking models** need their thinking switched off, or the answer limits cut them off. `sfo` tells Ollama so itself;
+the OpenAI format has no common field for it. Set it at the server or proxy, or send the server's own field, for
+llama-server and vLLM `"ExtraBody": { "chat_template_kwargs": { "enable_thinking": false } }`.
+
+**A proxy may forward to a cloud.** `sfo` sends file contents to the address and model you set. Choose a model name
+that is served locally if the files must not leave the machine.
+
 On Ollama, how many calls actually run at once is `OLLAMA_NUM_PARALLEL` on the server, not `sfo`.
 `sfo doctor` measures it with a few short calls and warns when `--parallel` is higher.
 
 ### `sfo doctor`
 
-Checks the database (creates and migrates it if missing), whether Ollama answers within
-5 seconds, and whether the configured model is installed.
+Checks the database (creates and migrates it if missing), whether the model server answers within
+5 seconds, and whether it offers the configured model. The key `ollama` in the result and the error code
+`ollama_unavailable` stand for the model server of either provider; their names are kept for existing callers.
 
 ```bash
 sfo doctor --json
@@ -582,9 +606,9 @@ sfo doctor --json
     "database": { "path": "/home/me/.config/SmartFileOrganizer/data.db", "existed": true,
                   "schema_version": 1, "ok": true, "error": null },
     "settings_path": "/home/me/.config/SmartFileOrganizer/settings.json",
-    "ollama": { "base_url": "http://localhost:11434", "reachable": false },
-    "model": { "name": "gemma4:26b", "available": null, "installed": [] },
-    "provider": "ollama",
+    "ollama": { "base_url": "http://localhost:4000", "reachable": false },
+    "model": { "name": "qwen3.8:27b", "available": null, "installed": [] },
+    "provider": "openai_compatible",
     "api_key_configured": false,
     "busy": false,
     "parallel_requested": 4,
@@ -592,7 +616,7 @@ sfo doctor --json
     "parallel_warning": null,
     "libraries": [ { "job_id": 4, "root_path": "/media/archive", "readable": true, "problem": null } ]
   },
-  "error": { "code": "ollama_unavailable", "message": "Ollama is not reachable at http://localhost:11434." }
+  "error": { "code": "ollama_unavailable", "message": "The model server at http://localhost:4000 is not reachable (provider openai_compatible; for the other connection set Model.Provider to ollama in settings)." }
 }
 ```
 
@@ -676,9 +700,9 @@ measurements stay comparable.
 
 | Option | Meaning |
 |---|---|
-| `--stub <answers.json>` | Answer from this file instead of Ollama. Same shape as `truth.json`; the truth itself is a perfect answer sheet. |
-| `--model <name>` | Ollama model for this run. Not saved. |
-| `--parallel <n>` | Concurrent Ollama requests for this run, 1 to 8. |
+| `--stub <answers.json>` | Answer from this file instead of the model. Same shape as `truth.json`; the truth itself is a perfect answer sheet. |
+| `--model <name>` | Model for this run. Not saved. |
+| `--parallel <n>` | Concurrent model requests for this run, 1 to 8. |
 
 ```bash
 sfo eval ~/sfo-eval --db ~/sfo-eval.db --json
@@ -1151,7 +1175,7 @@ a `source` job is judged too, with a note on stderr and in `role_note` (otherwis
 | Option | Meaning |
 |---|---|
 | `--no-model` | Rules only. |
-| `--model <name>` | Ollama model for this run. Default: `Ollama.Model`. |
+| `--model <name>` | Model for this run. Default: the model in settings. |
 | `--refresh` | Ask the model again even if an answer to the same facts is stored. |
 | `--kind <code>` | Only findings of this kind. Repeatable. |
 | `--limit <n>`, `--offset <n>` | Paging over the findings, as in [Lists and paging](#lists-and-paging). Default limit 50. |
@@ -1672,7 +1696,7 @@ content (`fits|contradicts|unclear`) and names new folders. A decision recorded 
 | `--key <key>` | Only this finding. Repeatable. Default: every open or accepted finding of the three kinds. |
 | `--local-model` | Let the local model judge as well: folder descriptions, content check, names of new folders. |
 | `--no-model` | Rules only; the default since Issue 95, kept for older calls. Excludes `--local-model`. |
-| `--model <name>` | Ollama model for this run (with `--local-model`). |
+| `--model <name>` | Model for this run (with `--local-model`). |
 | `--refresh` | Match every finding again (with `--local-model` ask the model again), even where a stored match still fits. Decisions of the controller stay. |
 
 **Resumable and cheap the second time.** Each answer is stored as soon as it is there; a run cut off (Ctrl+C) goes on
@@ -2584,7 +2608,7 @@ lines when it starts or stops waiting for the model server (see `sfo analyze`); 
 | 0 | Done | |
 | 1 | The command ran but could not do its job | `job_not_found`, `path_not_found`, `scan_failed`, `scan_not_completed`, `wrong_role`, `compare_incomplete`, `comparison_not_found`, `database_error`, `model_missing`, `rules_invalid`, `words_invalid`, `output_inside_job`, `export_failed`, `truth_invalid`, `run_not_found`, `output_not_empty`, `bundle_not_found`, `patterns_invalid`, `library_patterns_invalid`, `settings_invalid`, `finding_not_found`, `targets_invalid`, `plan_not_found`, `action_not_found`, `plan_change_refused`, `library_invalid`, `import_invalid`, `plan_run_incomplete`, `library_unreachable`, `placement_refused`, `inventory_invalid`, `internal_error` |
 | 2 | Wrong invocation: unknown command or option, missing or invalid value | `usage` |
-| 3 | Ollama not reachable | `ollama_unavailable` |
+| 3 | Model server not reachable | `ollama_unavailable` |
 | 4 | The model server went away during `sfo analyze` and did not come back within `ModelServer.MaxWaitMinutes`; open items stay open, run the command again | `model_server_lost` |
 | 130 | Interrupted with Ctrl+C; stored work stays and the command can be run again | `cancelled` |
 

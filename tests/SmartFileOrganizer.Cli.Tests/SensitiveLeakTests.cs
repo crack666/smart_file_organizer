@@ -48,7 +48,7 @@ public class SensitiveLeakTests : IDisposable
         }
     }
 
-    /// <summary>Runs <c>sfo</c> with the real Ollama client against <see cref="EchoingOllamaHandler"/>.</summary>
+    /// <summary>Runs <c>sfo</c> with the real model client against <see cref="EchoingModelHandler"/>.</summary>
     private async Task<Run> SfoAsync(params string[] args)
     {
         var stdout = new StringWriter();
@@ -59,7 +59,7 @@ public class SensitiveLeakTests : IDisposable
             Error = stderr,
             ConfigureServices = services => services
                 .AddHttpClient<IOllamaService, OllamaService>()
-                .ConfigurePrimaryHttpMessageHandler(() => new EchoingOllamaHandler())
+                .ConfigurePrimaryHttpMessageHandler(() => new EchoingModelHandler())
         };
         var exit = await SfoApp.RunAsync([.. args, "--db", _dbPath], host);
         return new Run(exit, stdout.ToString(), stderr.ToString());
@@ -334,22 +334,28 @@ public class SensitiveLeakTests : IDisposable
 }
 
 /// <summary>
-/// Stands in for the Ollama HTTP API. Its answers repeat the whole prompt in every free-text field:
+/// Stands in for the model server, Ollama or OpenAI-compatible by the path asked. Its answers repeat the whole prompt in every free-text field:
 /// the worst case of a model that quotes what it was shown.
 /// </summary>
-internal sealed class EchoingOllamaHandler : HttpMessageHandler
+internal sealed class EchoingModelHandler : HttpMessageHandler
 {
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
     {
         var path = request.RequestUri!.AbsolutePath;
         if (path.EndsWith("/api/tags", StringComparison.Ordinal))
             return Json("""{"models":[{"name":"echo","details":{}}]}""");
+        if (path.EndsWith("/v1/models", StringComparison.Ordinal))
+            return Json("""{"data":[{"id":"echo"}]}""");
+        var openAi = path.EndsWith("/v1/chat/completions", StringComparison.Ordinal);
 
         using var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(ct));
         var root = body.RootElement;
         var prompt = string.Join("\n", root.GetProperty("messages").EnumerateArray()
             .Select(m => m.GetProperty("content").GetString()));
-        var properties = root.GetProperty("format").GetProperty("properties");
+        var schema = openAi
+            ? root.GetProperty("response_format").GetProperty("json_schema").GetProperty("schema")
+            : root.GetProperty("format");
+        var properties = schema.GetProperty("properties");
 
         object answer;
         if (properties.TryGetProperty("verdict", out _))
@@ -375,7 +381,10 @@ internal sealed class EchoingOllamaHandler : HttpMessageHandler
         }
 
         var content = JsonSerializer.Serialize(answer);
-        return Json(JsonSerializer.Serialize(new { message = new { role = "assistant", content }, done = true }));
+        var message = new { role = "assistant", content };
+        return Json(openAi
+            ? JsonSerializer.Serialize(new { choices = new[] { new { message, finish_reason = "stop" } } })
+            : JsonSerializer.Serialize(new { message, done = true }));
     }
 
     private static HttpResponseMessage Json(string json) =>

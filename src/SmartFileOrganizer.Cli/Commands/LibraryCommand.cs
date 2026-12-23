@@ -108,7 +108,7 @@ public static class LibraryCommand
 
     private static Option<string?> Model() => new("--model")
     {
-        Description = "Ollama model for this run. Default: Ollama.Model.",
+        Description = "Model for this run. Default: the model in settings.",
         HelpName = "name"
     };
 
@@ -204,7 +204,7 @@ public static class LibraryCommand
 
             return review.Advice.Status == AdviceStatus.Unavailable
                 ? CommandOutcome.Fail(ExitCodes.OllamaUnavailable, ErrorCodes.OllamaUnavailable,
-                    "Ollama is not reachable; the findings of the rules are in the result. Use --no-model for the rules alone.",
+                    "The model server is not reachable; the findings of the rules are in the result. Use --no-model for the rules alone.",
                     result, () => Render(result))
                 : CommandOutcome.Success(result, () => Render(result));
         });
@@ -287,7 +287,7 @@ public static class LibraryCommand
             }
 
             if (proposal.Status == AdviceStatus.Unavailable)
-                ctx.Note("Ollama is not reachable; the target structure was built by the rules.");
+                ctx.Note("The model server is not reachable; the target structure was built by the rules.");
             else if (proposal.Status == AdviceStatus.Failed)
                 ctx.Note($"The model gave no usable answer ({proposal.Error}); the target structure was built by the rules.");
 
