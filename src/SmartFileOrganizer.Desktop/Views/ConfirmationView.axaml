@@ -1,0 +1,24 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:SmartFileOrganizer.Desktop.ViewModels"
+             x:Class="SmartFileOrganizer.Desktop.Views.ConfirmationView"
+             x:DataType="vm:PlanConfirmationViewModel">
+    <Border Background="#2D2D30" BorderBrush="#5A626B" BorderThickness="1" CornerRadius="6" Padding="20,16"
+            MaxWidth="760" HorizontalAlignment="Center" VerticalAlignment="Center">
+        <StackPanel Spacing="8">
+            <TextBlock Text="{Binding Title}" FontSize="16" FontWeight="SemiBold" Foreground="White" />
+            <ItemsControl ItemsSource="{Binding Lines}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="x:String">
+                        <TextBlock Text="{Binding}" Foreground="#D0D0D0" FontSize="13" TextWrapping="Wrap" Margin="0,2" />
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,8,0,0">
+                <Button Content="Abbrechen" Command="{Binding CancelCommand}" />
+                <Button Content="{Binding ConfirmText}" Command="{Binding AcceptCommand}"
+                        Background="{Binding ConfirmColor}" Foreground="White" />
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</UserControl>

@@ -72,4 +72,28 @@ public class BrowserViewRenderTests
         Frame(window, shots, "16-sensitive-file.png");
         window.Close();
     }
+
+    /// <summary>The question before a job is deleted lies over the start page (https://github.com/crack666/smart_file_organizer/issues/151).</summary>
+    [AvaloniaFact]
+    public async Task DeletingAJob_ShowsItsQuestion_InTheMainWindow()
+    {
+        var shots = Environment.GetEnvironmentVariable("SFO_SCREENSHOT_DIR") is { Length: > 0 } d ? Directory.CreateDirectory(d).FullName : null;
+        using var bed = new PlanTestbed(shots is null ? null : Path.Combine(Path.GetTempPath(), "sfo-demo-delete"));
+        await bed.AnalyzeAsync();
+        var main = bed.GuiServices().GetRequiredService<MainViewModel>();
+        var window = new MainWindow { DataContext = main, Width = 1100, Height = 700 };
+        window.Show();
+        await Waiting.Until(() => main.RecentScans.Count == 1 && main.IsWelcomeVisible);
+
+        var asked = main.DeleteRecentScanCommand.ExecuteAsync(main.RecentScans[0].Job);
+        await Waiting.Until(() => Visible(window).Contains("Job löschen?"));
+        Assert.Contains("Deine Dateien bleiben, wo sie sind.", Visible(window));
+        Assert.Contains("Abbrechen", Visible(window));
+        Frame(window, shots, "18-delete-job.png");
+        main.Confirmation!.CancelCommand.Execute(null);
+        await asked;
+        await Waiting.Until(() => !Visible(window).Contains("Job löschen?"));
+        Assert.Single(main.RecentScans);
+        window.Close();
+    }
 }

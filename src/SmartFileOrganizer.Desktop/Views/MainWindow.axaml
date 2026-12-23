@@ -765,6 +765,11 @@
             <views:PlanView DataContext="{Binding Plan}" />
         </Border>
 
+        <!-- The question before a job is deleted -->
+        <Grid Background="#B0000000" IsVisible="{Binding Confirmation, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <views:ConfirmationView DataContext="{Binding Confirmation}" />
+        </Grid>
+
         </Panel>
 
     </DockPanel>
