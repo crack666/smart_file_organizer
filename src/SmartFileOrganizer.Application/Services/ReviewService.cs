@@ -95,12 +95,13 @@ public class ReviewService
         => _fileRepo.UpdateStatusAsync(fileNodeId, FileNodeStatus.Approved, ct);
 
     /// <summary>
-    /// Resets any manual review: deletes the override record and sets status back to AiAnalyzed.
+    /// Resets any manual review: deletes the override record and sets the status back to
+    /// what it is without one (until 23.12.2026 always <c>AiAnalyzed</c>, so a file never judged was never judged again).
     /// </summary>
     public async Task ResetReviewAsync(long fileNodeId, CancellationToken ct = default)
     {
         await _overrideRepo.DeleteByFileNodeIdAsync(fileNodeId, ct);
-        await _fileRepo.UpdateStatusAsync(fileNodeId, FileNodeStatus.AiAnalyzed, ct);
+        await _fileRepo.ResetReviewStatusAsync(fileNodeId, ct);
         // Withdrawn here, withdrawn for the content: other files keep the rows they already got.
         if (_contentStore != null)
             await _contentStore.WithdrawCorrectionAsync(fileNodeId, ct);

@@ -224,6 +224,7 @@ SHA-256. It changes no file.
 |---|---|
 | `verify_first` | The group is `likely`: run again with `--verify` before acting on it. |
 | `library_only` | Every copy lies in a library: reported so the person knows, nothing is proposed. |
+| `source_copies_partly_held` | Folder groups only, certain: a library holds part of the source folder, but at least one file of it has no copy there. Decide file by file, never remove the folder (since 23.12.2026, Issue 151; until then `source_copies_held`). |
 | `source_copies_held` | Certain, a library holds the content and copies lie in sources: those may go the usual way (`sfo compare`, `sfo findings`, `sfo plan`), which reads both files again before anything is removed. |
 | `no_library_copy` | Certain, but copies lie in sources only: without a library nothing is removed; keep one copy. |
 

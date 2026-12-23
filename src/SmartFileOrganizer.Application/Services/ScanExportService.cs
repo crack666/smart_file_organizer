@@ -114,11 +114,12 @@ public class ScanExportService
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
 
-        await using var stream = new FileStream(
-            path, FileMode.Create, FileAccess.Write, FileShare.Read);
-        await using var writer = new StreamWriter(stream, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
-
-        return await ExportJobAsync(jobId, writer, options, ct);
+        // Beside the target first: an export that fails keeps the file of the earlier one.
+        return await WholeFile.WriteAsync(path, async stream =>
+        {
+            await using var writer = new StreamWriter(stream, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true), leaveOpen: true);
+            return await ExportJobAsync(jobId, writer, options, ct);
+        });
     }
 
     public static void WriteHeader(TextWriter writer)

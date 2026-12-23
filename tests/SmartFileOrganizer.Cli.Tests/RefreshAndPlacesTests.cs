@@ -106,6 +106,27 @@ public class RefreshAndPlacesTests : IDisposable
             Assert.Equal(stamp, checksumsAfter[path]);
     }
 
+    /// <summary>A refresh that was cut off goes on with --resume --refresh and takes the earlier results over then.</summary>
+    [Fact]
+    public async Task ARefreshCutOff_ResumedWithRefresh_TakesTheEarlierResultsOver()
+    {
+        var first = (await OkAsync("eval", _corpus, "--stub", Path.Combine(_corpus, EvalTruth.FileName))).GetProperty("job_id").GetInt64();
+        var second = (await OkAsync("scan", _tree)).GetProperty("job").GetProperty("id").GetInt64();
+        await using (var conn = new SqliteConnection($"Data Source={_dbPath};Pooling=False"))
+        {
+            await conn.OpenAsync();
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = $"UPDATE scan_jobs SET status = {(int)Domain.Enums.JobStatus.Paused}, completed_at = NULL WHERE id = {second}";
+            await cmd.ExecuteNonQueryAsync();
+        }
+
+        var resumed = await OkAsync("scan", "--resume", second.ToString(), "--refresh");
+
+        Assert.Equal(second, resumed.GetProperty("job").GetProperty("id").GetInt64());
+        Assert.Equal(first, resumed.GetProperty("refresh").GetProperty("previous_job_id").GetInt64());
+        Assert.Equal(5, resumed.GetProperty("refresh").GetProperty("carried").GetProperty("results").GetInt64());
+    }
+
     [Fact]
     public async Task Places_ShowsAScannedPlaceWithItsReport_AlsoWhenItCannotBeReached()
     {

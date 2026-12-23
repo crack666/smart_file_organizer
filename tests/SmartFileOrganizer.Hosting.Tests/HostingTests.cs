@@ -257,6 +257,27 @@ public class HostingTests : IDisposable
         Assert.Contains("\"Disclosure\": \"names\"", File.ReadAllText(settings), StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// The settings are written beside the file and then put in its place, so a crash or a full disk never leaves half a
+    /// file: a second name of the old file (a hard link) still shows the old content whole.
+    /// </summary>
+    [Fact]
+    public async Task SavingSettings_ReplacesTheFile_InsteadOfWritingIntoIt()
+    {
+        var settings = Path.Combine(Path.GetDirectoryName(_dbPath)!, "settings.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(settings)!);
+        File.WriteAllText(settings, """{ "Model": { "Model": "before" } }""");
+        var second = Path.Combine(_dir, "second-name.json");
+        SmartFileOrganizer.Tests.Support.FileSystemLinks.HardLink(second, settings);
+
+        await using (var provider = BuildProvider())
+            await provider.GetRequiredService<OllamaSettingsService>().SaveAsync();
+
+        Assert.Equal("""{ "Model": { "Model": "before" } }""", File.ReadAllText(second));
+        Assert.Contains("\"Provider\"", File.ReadAllText(settings));
+        Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(settings)!, "*.tmp"));
+    }
+
     [Fact]
     public async Task ScanThenAnalysis_RunsThroughHostingOnly_WithFakeOllama()
     {

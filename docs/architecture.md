@@ -194,7 +194,7 @@ and changes no file.
    so the topmost copies are reported. A set inside a larger one is dropped. File groups whose copies all lie in one
    set, in at least two of its folders, become part of that folder group.
 7. Advice (`DuplicateService.AdviceFor`): `likely` is `verify_first`; all copies in libraries `library_only` (nothing is
-   proposed inside a library); a library and sources `source_copies_held`; sources only `no_library_copy`. Paths in
+   proposed inside a library); a library and sources `source_copies_held` (a folder of which the library lacks a file: `source_copies_partly_held`); sources only `no_library_copy`. Paths in
    `Plan:ManagedAreas` are marked `managed`.
 
 `DuplicatesCommand` adds the markers of marked files (`JobReadService.GetMarkedFilesAsync`); a group with a marked file

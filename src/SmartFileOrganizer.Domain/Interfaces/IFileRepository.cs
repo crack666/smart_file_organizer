@@ -19,6 +19,12 @@ public interface IFileRepository
     /// <summary>Returns lightweight name+size info for ALL files in a directory (used for Phase 1 prompt building).</summary>
     Task<IReadOnlyList<DirectoryFileInfo>> GetFileInfoForDirectoryAsync(long jobId, string parentPath, CancellationToken ct = default);
     /// <summary>Marks the given file IDs as Skipped if they are still in Discovered state.</summary>
+    /// <summary>
+    /// The status a file has without a correction: from its stored result (analysed, or failed), skipped when its folder is
+    /// kept as a whole or the analysis left it out, else still to be judged.
+    /// </summary>
+    Task ResetReviewStatusAsync(long id, CancellationToken ct = default);
+
     Task MarkAsSkippedAsync(IReadOnlyList<long> ids, CancellationToken ct = default);
     Task MarkAsProcessingAsync(IReadOnlyList<long> ids, CancellationToken ct = default);
     /// <summary>Resets any files stuck in Processing (e.g. from a previous cancelled run) back to Discovered.</summary>

@@ -39,6 +39,9 @@ public enum DuplicateAdvice
     /// <summary>A library holds the content and copies lie in sources: those may go by the usual way (compare, findings, plan).</summary>
     [JsonStringEnumMemberName("source_copies_held")] SourceCopiesHeld,
 
+    /// <summary>Folders: a library holds part of a source folder; at least one file of it has no copy there. File by file, never the folder.</summary>
+    [JsonStringEnumMemberName("source_copies_partly_held")] SourceCopiesPartlyHeld,
+
     /// <summary>Copies lie in sources only and no library holds the content: nothing is removed without a library.</summary>
     [JsonStringEnumMemberName("no_library_copy")] NoLibraryCopy
 }

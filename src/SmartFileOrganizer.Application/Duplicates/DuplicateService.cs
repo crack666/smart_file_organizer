@@ -318,7 +318,13 @@ public sealed class DuplicateService
                 result.Add(new DuplicateGroupReport(DuplicateScope.Folders, certainty,
                     inSet.Sum(gi => groups[gi].Size), set.Count, inSet.Sum(gi => groups[gi].Wasted), null,
                     members.OrderBy(m => m.FullPath, StringComparer.Ordinal).ToList(), folders2,
-                    AdviceFor(certainty, members)));
+                    HeldWhole() ? AdviceFor(certainty, members) : DuplicateAdvice.SourceCopiesPartlyHeld));
+
+                // A folder is said to be in the library only when every file of it is, also those without any copy.
+                bool HeldWhole() => certainty != DuplicateCertainty.Certain
+                    || !members.Any(m => m.Role == ScanRole.Library)
+                    || set.Where(f => jobById[jobOfDir[f]].Role != ScanRole.Library).All(f =>
+                        index[f].Where(g => groups[g.Key].Members.Any(m => m.Role == ScanRole.Library)).Sum(g => g.Value) >= below.GetValueOrDefault(f));
             }
         }
 

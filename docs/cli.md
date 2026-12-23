@@ -54,7 +54,7 @@ re-evaluate the folders stored as skipped or shallow; `rules_changed` is then `t
 |---|---|
 | `--role source\|library` | Only with `<path>`. `source` (default): a medium to clean up. `library`: the user's organised archive (NAS, a folder on disk); it is only read, never changed and never analysed by a model (`sfo analyze` refuses it with `wrong_role`). The role is fixed when the job is created. |
 | `--structure-only` | Only with `<path>`. Records names, sizes and dates and opens no file: sensitive files are marked by name and extension only, without looking at their first bytes. The job keeps the flag (`structure_only` in the job view), so a later `--resume` scans the same way. Use it for `sfo library review`. |
-| `--refresh` | Only with `<path>`. Scan a known place again and compare with its previous completed job (same root and role; without `--role` a library job of the root is found too). See below. |
+| `--refresh` | With `--resume <job>` (since 23.12.2026, Issue 151): finish a refresh that was cut off and take the earlier results over then. With `<path>`: Scan a known place again and compare with its previous completed job (same root and role; without `--role` a library job of the root is found too). See below. |
 
 Every completed scan makes its root a known place (`sfo places`). The scan leaves out the hold folder of
 `sfo plan apply` (`<root>/.sfo-hold`, recorded as a skipped folder) and every move notice (`_moved-files.txt`, see
