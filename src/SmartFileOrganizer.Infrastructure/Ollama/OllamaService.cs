@@ -385,12 +385,12 @@ public class OllamaService : IOllamaService
         var file = input.File;
         var sb = new StringBuilder();
         sb.AppendLine("The file to classify:");
-        sb.AppendLine($"File name: {file.Name}");
-        sb.AppendLine($"Extension: {file.Extension}");
+        sb.AppendLine($"File name: {PromptData.Line(file.Name)}");
+        sb.AppendLine($"Extension: {PromptData.Line(file.Extension)}");
         sb.AppendLine($"File type: {file.FileType}");
         sb.AppendLine($"Size (bytes): {file.Size}");
         sb.AppendLine($"Last modified: {file.LastWriteTime:yyyy-MM-dd}");
-        sb.AppendLine($"Directory: {file.RelativeDir}");
+        sb.AppendLine($"Directory: {PromptData.Line(file.RelativeDir)}");
         sb.AppendLine($"Attached images: {input.Base64Images.Count}");
         sb.AppendLine();
 
@@ -399,7 +399,7 @@ public class OllamaService : IOllamaService
             sb.AppendLine("Facts read from the file without a model (reliable; prefer them over your own impression):");
             // video_kind_reason is stored for people; the model reads the reason once, in the evidence lines below.
             foreach (var fact in input.Facts.Where(f => f.Key != FileFactKey.VideoKindReason))
-                sb.AppendLine($"  {fact.Key.ToCode()}: {fact.Value} ({fact.Source.ToCode()})");
+                sb.AppendLine($"  {fact.Key.ToCode()}: {PromptData.Line(fact.Value)} ({fact.Source.ToCode()})");
             sb.AppendLine();
         }
 
@@ -407,7 +407,7 @@ public class OllamaService : IOllamaService
         {
             sb.AppendLine("The evidence contains:");
             foreach (var item in input.Contains)
-                sb.AppendLine($"  - {item}");
+                sb.AppendLine($"  - {PromptData.Line(item)}");
             sb.AppendLine();
         }
 
@@ -415,7 +415,7 @@ public class OllamaService : IOllamaService
         {
             sb.AppendLine("Not available (do not guess these; say so in the summary if they matter):");
             foreach (var item in input.Missing)
-                sb.AppendLine($"  - {item}");
+                sb.AppendLine($"  - {PromptData.Line(item)}");
             sb.AppendLine();
         }
 
@@ -423,7 +423,7 @@ public class OllamaService : IOllamaService
         {
             var maxText = input.Depth == EvidenceDepth.Extended ? 24_000 : 8_000;
             sb.AppendLine("Extracted text / preview content:");
-            sb.AppendLine(Excerpt(input.ExtractedText, maxText));
+            PromptData.AppendBlock(sb, Excerpt(input.ExtractedText, maxText));
             sb.AppendLine();
         }
 
@@ -441,6 +441,7 @@ public class OllamaService : IOllamaService
     {
         var sb = new StringBuilder();
         sb.AppendLine("Classify the file described in the user message. Choose the most accurate category and importance.");
+        sb.AppendLine(PromptData.Rule);
         sb.AppendLine();
 
         // The kinds of documents, one category each (https://github.com/crack666/smart_file_organizer/issues/50;
@@ -523,14 +524,14 @@ public class OllamaService : IOllamaService
     {
         sb.AppendLine("Context: the directory this file is in (background only; the file's own content decides):");
         if (context.Verdict is not null) sb.AppendLine($"  Directory verdict: {context.Verdict}");
-        if (!string.IsNullOrWhiteSpace(context.Purpose)) sb.AppendLine($"  Purpose: {context.Purpose}");
+        if (!string.IsNullOrWhiteSpace(context.Purpose)) sb.AppendLine($"  Purpose: {PromptData.Line(context.Purpose)}");
         if (context.Retention is not null) sb.AppendLine($"  Retention: {context.Retention}");
         sb.AppendLine($"  Files in the directory: {context.FilesInDirectory}");
         if (context.Neighbours.Count > 0)
         {
             sb.AppendLine("  Other files (name | category given so far):");
             foreach (var n in context.Neighbours)
-                sb.AppendLine($"    {n.Name} | {n.Category ?? "not judged yet"}");
+                sb.AppendLine($"    {PromptData.Line(n.Name)} | {n.Category ?? "not judged yet"}");
         }
         sb.AppendLine();
     }
@@ -969,6 +970,7 @@ public class OllamaService : IOllamaService
         var sb = new StringBuilder();
         sb.AppendLine("You are judging a directory before files are moved: what lies here, and can it be handled as a whole?");
         sb.AppendLine("The directory is described in the user message.");
+        sb.AppendLine(PromptData.Rule);
         sb.AppendLine();
         sb.AppendLine("Tasks:");
         sb.AppendLine("1. Judge the directory as a whole (field verdict), using its profile:");
@@ -1000,8 +1002,8 @@ public class OllamaService : IOllamaService
         var dir = input.Directory;
         var profile = input.Profile;
         var sb = new StringBuilder();
-        sb.AppendLine($"Directory: {dir.Name}");
-        sb.AppendLine($"Relative path: {dir.RelativePath}");
+        sb.AppendLine($"Directory: {PromptData.Line(dir.Name)}");
+        sb.AppendLine($"Relative path: {PromptData.Line(dir.RelativePath)}");
         sb.AppendLine($"Total direct files: {input.DirectFiles.Count}");
         sb.AppendLine($"Subdirectories: {Math.Max(input.SubdirectoryNames.Count, profile.SubdirectoryCount)}");
         if (profile.SubdirectoriesNotListed)
@@ -1014,7 +1016,7 @@ public class OllamaService : IOllamaService
             sb.AppendLine();
             sb.AppendLine("Subdirectory names:");
             foreach (var sub in input.SubdirectoryNames.Take(20))
-                sb.AppendLine($"  {sub}");
+                sb.AppendLine($"  {PromptData.Line(sub)}");
             if (input.SubdirectoryNames.Count > 20)
                 sb.AppendLine($"  ... (+{input.SubdirectoryNames.Count - 20} more)");
         }
@@ -1024,7 +1026,7 @@ public class OllamaService : IOllamaService
         sb.AppendLine();
         sb.AppendLine("Files (name | size in bytes):");
         foreach (var f in listed)
-            sb.AppendLine($"  {f.Name} | {f.Size}");
+            sb.AppendLine($"  {PromptData.Line(f.Name)} | {f.Size}");
         if (input.DirectFiles.Count > 200)
             sb.AppendLine($"  ... (+{input.DirectFiles.Count - 200} more, total {input.DirectFiles.Count})");
         return sb.ToString();
@@ -1158,6 +1160,7 @@ public class OllamaService : IOllamaService
     private const string SummaryInstructions =
         "You are writing a final summary for a directory based on AI analysis of a sample of its files.\n" +
         "The directory is described in the user message.\n" +
+        PromptData.Rule + "\n" +
         "Write a short summary (1-2 sentences) describing what this directory contains.\n" +
         "Confirm which anomalies are real outliers, if any.\n" +
         "Return only JSON matching the provided schema.\n";
@@ -1170,16 +1173,16 @@ public class OllamaService : IOllamaService
         var dir = input.Directory;
         var pre = input.PreAssessment;
         var sb = new StringBuilder();
-        sb.AppendLine($"Directory: {dir.Name}");
-        sb.AppendLine($"Relative path: {dir.RelativePath}");
-        sb.AppendLine($"Pre-assessment: theme=\"{pre.Theme}\", homogeneity={pre.Homogeneity}, dominant_type={pre.DominantType}");
+        sb.AppendLine($"Directory: {PromptData.Line(dir.Name)}");
+        sb.AppendLine($"Relative path: {PromptData.Line(dir.RelativePath)}");
+        sb.AppendLine($"Pre-assessment: theme=\"{PromptData.Line(pre.Theme)}\", homogeneity={PromptData.Line(pre.Homogeneity)}, dominant_type={PromptData.Line(pre.DominantType)}");
         sb.AppendLine();
 
         if (input.FileSummaryLines.Count > 0)
         {
             sb.AppendLine($"Analyzed files ({input.FileSummaryLines.Count}):");
             foreach (var line in input.FileSummaryLines)
-                sb.AppendLine($"  {line}");
+                sb.AppendLine($"  {PromptData.Line(line)}");
             sb.AppendLine();
         }
 
@@ -1187,7 +1190,7 @@ public class OllamaService : IOllamaService
         {
             sb.AppendLine($"Previously flagged anomalies ({input.AnomalyDescriptions.Count}):");
             foreach (var line in input.AnomalyDescriptions)
-                sb.AppendLine($"  {line}");
+                sb.AppendLine($"  {PromptData.Line(line)}");
             sb.AppendLine();
         }
 
