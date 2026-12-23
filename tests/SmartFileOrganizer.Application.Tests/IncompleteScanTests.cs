@@ -94,13 +94,16 @@ public sealed class IncompleteScanTests : IDisposable
         Assert.Single(await _places.GetNoticeEntriesAsync(Path.Combine(folder, "weg.txt")));
     }
 
-    [Fact]
-    public async Task Resume_WithTheDriveAway_StaysPaused_AndFinishesWhenItIsBack()
+    /// <param name="pausedAt">The root (read first): nothing is stored yet; a later folder: a part is.</param>
+    [Theory]
+    [InlineData("Alt")]
+    [InlineData("d260")]
+    public async Task Resume_WithTheDriveAway_StaysPaused_AndFinishesWhenItIsBack(string pausedAt)
     {
         WideTree();
         var service = Service();
         var job = await service.CreateJobAsync(_root);
-        await PauseAtAsync(service, job.Id, "d260");
+        await PauseAtAsync(service, job.Id, pausedAt);
         Directory.Move(_root, _root + "-away");
 
         var away = await service.RunAsync(job.Id);

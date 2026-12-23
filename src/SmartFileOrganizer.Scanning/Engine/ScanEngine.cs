@@ -53,7 +53,7 @@ public class ScanEngine : IScanEngine
     public async Task RunAsync(ScanJob job, IProgress<ScanProgress> progress, CancellationToken ct)
     {
         // A resumed scan whose drive is away would find nothing below the folders it knows and end as completed.
-        if (!_fs.DirectoryExists(job.RootPath) && await _dirRepo.GetByPathAsync(job.Id, job.RootPath, ct) is not null)
+        if (job.StartedAt is not null && !_fs.DirectoryExists(job.RootPath))
             throw new ScanRootUnreachableException(job.RootPath);
 
         if (job.Rules == null)
