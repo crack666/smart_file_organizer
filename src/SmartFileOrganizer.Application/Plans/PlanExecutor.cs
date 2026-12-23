@@ -35,6 +35,23 @@ public sealed record PlanRunOptions(IReadOnlyList<long> ActionIds, bool Execute,
     /// <summary>Gets each item as soon as its action is done, for a progress display; the report lists them all again.
     /// A run stopped through its cancellation token is cut off like Ctrl+C: the next run settles the open step.</summary>
     public IProgress<PlanRunItem>? Progress { get; init; }
+
+    /// <summary>
+    /// What a confirmation showed the person; null when nothing was shown (the command line). Only these actions run, and
+    /// one that is another by now is skipped (<see cref="PlanRunReason.ChangedSinceShown"/>). Unlike
+    /// <see cref="ActionIds"/> this names no action one by one, so it never lets a sensitive action through.
+    /// </summary>
+    public IReadOnlyList<PlanShownAction>? Shown { get; init; }
+}
+
+/// <summary>An action as a person saw it when deciding.</summary>
+/// <param name="Files">Before a purge: how many held originals were named; null when not shown.</param>
+/// <param name="Bytes">Before a purge: their size; null when not shown.</param>
+public sealed record PlanShownAction(long ActionId, PlanActionKind Kind, string? TargetPath, long? Files = null, long? Bytes = null)
+{
+    /// <summary>Whether <paramref name="action"/> still does what was shown.</summary>
+    public bool Fits(PlanAction action) =>
+        action.Id == ActionId && action.Kind == Kind && string.Equals(action.TargetPath, TargetPath, StringComparison.Ordinal);
 }
 
 /// <summary>What a run did with the move notice of one source folder.</summary>
@@ -161,6 +178,11 @@ public sealed partial class PlanExecutor
             foreach (var a in run.Actions.OrderBy(a => a.Id))
             {
                 if (!run.Selected(a)) continue;
+                if (NotAsShown(run, a) is { } other)
+                {
+                    Add(run, items, other);
+                    continue;
+                }
                 if (a.State != PlanActionState.Approved)
                 {
                     if (run.Named(a)) Add(run, items, Item(a, "skipped", [PlanRunReason.NotApproved.ToCode(), a.State.ToCode()], 0, 0));
@@ -413,6 +435,11 @@ public sealed partial class PlanExecutor
             foreach (var a in run.Actions.OrderBy(a => a.Id))
             {
                 if (!run.Selected(a)) continue;
+                if (NotAsShown(run, a) is { } other)
+                {
+                    Add(run, items, other);
+                    continue;
+                }
                 if (a.State != PlanActionState.Verified)
                 {
                     if (run.Named(a)) Add(run, items, Item(a, "skipped", [a.State.ToCode()], 0, 0));
@@ -605,6 +632,11 @@ public sealed partial class PlanExecutor
                 // A discard after step 1 has no journal step yet; taking it back only means it no longer waits for step 2.
                 var checkedDiscard = a.Kind == PlanActionKind.Discard && a.State == PlanActionState.Verified;
                 if (!checkedDiscard && !run.Steps.Any(s => s.ActionId == a.Id && s.State == PlanStepState.Done)) continue;
+                if (NotAsShown(run, a) is { } other)
+                {
+                    Add(run, items, other);
+                    continue;
+                }
                 Add(run, items, await WatchAsync(run, a.Id, () => UndoActionAsync(run, a, ct)));
             }
             var notices = await WatchAsync(run, null, async () =>
@@ -823,6 +855,11 @@ public sealed partial class PlanExecutor
                                                && run.ActiveHold(a.Id, s.SourcePath)?.Id == s.Id && !run.Purged(s)).ToList();
                 if (held.Count == 0) continue;
                 var bytes = held.Sum(h => h.Bytes);
+                if (NotAsShown(run, a, held.Count, bytes) is { } other)
+                {
+                    Add(run, items, other);
+                    continue;
+                }
                 if (!run.Execute)
                 {
                     run.WouldPurge.UnionWith(held.Select(h => h.Id));
@@ -914,7 +951,8 @@ public sealed partial class PlanExecutor
         public HashSet<long> WouldPurge { get; } = [];
 
         public bool Named(PlanAction a) => Options.ActionIds.Contains(a.Id);
-        public bool Selected(PlanAction a) => a.Kind != PlanActionKind.Leave && (Options.ActionIds.Count == 0 || Named(a));
+        public bool Selected(PlanAction a) => a.Kind != PlanActionKind.Leave && (Options.ActionIds.Count == 0 || Named(a))
+                                              && (Options.Shown is null || Options.Shown.Any(s => s.ActionId == a.Id));
 
         /// <summary>Copies and present files of an action that were not taken back.</summary>
         public IEnumerable<PlanStep> LiveCopies(long actionId) => Steps
@@ -1056,6 +1094,16 @@ public sealed partial class PlanExecutor
     }
 
     // ------------------------------------------------------------------ checks
+
+    /// <summary>Skips an action that is no longer what the confirmation of this run showed; null when it is, or when nothing was shown.</summary>
+    private static PlanRunItem? NotAsShown(RunState run, PlanAction a, long? files = null, long? bytes = null)
+    {
+        if (run.Options.Shown?.FirstOrDefault(s => s.ActionId == a.Id) is not { } shown) return null;
+        var fits = shown.Fits(a)
+                   && (files is null || shown.Files is null || shown.Files == files)
+                   && (bytes is null || shown.Bytes is null || shown.Bytes == bytes);
+        return fits ? null : Item(a, "skipped", [PlanRunReason.ChangedSinceShown.ToCode()], files ?? a.Files, bytes ?? a.Bytes);
+    }
 
     /// <summary>The checks before an action: confirmation by name for sensitive actions, the plan's checks, the job's switch.</summary>
     private PlanRunItem? Guard(RunState run, PlanAction a, bool removes)

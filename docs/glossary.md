@@ -1142,6 +1142,7 @@ the plan run again before every action) and state codes (an action named by `--a
 | `not_approved` | Not confirmed; only confirmed actions are executed. |
 | `single_decision` | A sensitive action: it runs only when named by `--action`, never in a run over the whole plan. |
 | `keep_source` | The job is set to leave its sources untouched: nothing is removed, a move only copies. |
+| `changed_since_shown` | Only from the GUI (since 23.12.2026, Issue 151): kind, target or, before emptying the bin, the held files are no longer what the confirmation or the list showed, or the action was rejected since. It is left as it is; look again and confirm anew. |
 | `source_missing` | The source is gone, while the root of its job can be read. A root that cannot be read stops the run with `root_unreachable` instead (since 23.12.2026, Issue 148; until then every action of a share that was not connected got `source_missing`). |
 | `source_changed` | The source differs from the scan in size, modification time or set of files, or from step 1 in its checksum. |
 | `source_has_link` | The source is or holds a link or junction, or lies behind one; links are never followed. |

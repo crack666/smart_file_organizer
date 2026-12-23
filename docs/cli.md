@@ -2324,7 +2324,8 @@ see [glossary](glossary.md#the-plan-view-outcomes-and-release)) and never sets `
 sets `discard` (since Issue 105; until then `delete_source` where a library held the content, else `quarantine`, which
 first wrote a copy of the clutter into the library). `quarantine` and `delete_source` stay reachable under "Genauer".
 "Papierkorb leeren" runs `sfo plan purge` for the plan after a confirmation that names count and size (since Issue 105;
-until then purge was CLI only).
+until then purge was CLI only). Every step of the GUI carries out exactly the actions its confirmation showed (since
+23.12.2026, Issue 151); what changed meanwhile is skipped with `changed_since_shown`.
 
 ### `sfo plan import <plan> <file>`
 

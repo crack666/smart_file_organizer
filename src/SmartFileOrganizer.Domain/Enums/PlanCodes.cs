@@ -190,6 +190,10 @@ public enum PlanRunReason
     /// <summary>The job is set to leave its sources alone (<c>sfo plan keep-source</c>): nothing is removed, a move only copies.</summary>
     [JsonStringEnumMemberName("keep_source")] KeepSource,
 
+    /// <summary>The action is no longer what the person saw when confirming (kind, target, rejected or, before a purge, what
+    /// lies in the hold folder); it waits for a new look. Only the GUI passes what it showed.</summary>
+    [JsonStringEnumMemberName("changed_since_shown")] ChangedSinceShown,
+
     /// <summary>The source is gone.</summary>
     [JsonStringEnumMemberName("source_missing")] SourceMissing,
 

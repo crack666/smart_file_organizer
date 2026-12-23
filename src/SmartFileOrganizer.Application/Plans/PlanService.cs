@@ -60,6 +60,12 @@ public sealed record PlanSelection(IReadOnlyList<long> ActionIds, string? Dir = 
     /// <summary>More than the actions named one by one: sensitive actions are never part of it.</summary>
     public bool IsBatch => Dir is not null || All || AsBatch;
 
+    /// <summary>
+    /// The actions as the person saw them when confirming; null when nothing was shown. An action whose kind or target is
+    /// another by now, or that was rejected since, is passed over with <c>changed_since_shown</c>.
+    /// </summary>
+    public IReadOnlyList<PlanShownAction>? Shown { get; init; }
+
     /// <summary>Whether the action is named one by one, the only way to confirm a sensitive action.</summary>
     public bool Names(long actionId) => !AsBatch && ActionIds.Contains(actionId);
 }
@@ -349,6 +355,12 @@ public sealed partial class PlanService
             }
             if (approve)
             {
+                if (selection.Shown is { } shown
+                    && (a.State == PlanActionState.Rejected || !shown.Any(s => s.Fits(a))))
+                {
+                    skipped.Add(new SkippedAction(a.Id, [PlanRunReason.ChangedSinceShown.ToCode()]));
+                    continue;
+                }
                 // Named one by one is the only way to confirm a sensitive action.
                 if (a.SingleDecision && !selection.Names(a.Id))
                 {
