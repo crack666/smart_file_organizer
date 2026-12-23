@@ -12,14 +12,15 @@ public class JobReadRepository : IJobReadRepository
     private const string FileSelect = """
         SELECT f.id, f.job_id, f.full_path, f.name, f.parent_path, f.root_path, f.relative_path,
                f.relative_dir, f.depth, f.size, f.last_write_time, f.extension, f.file_type, f.status,
-               f.scanned_at, f.sensitive_markers, f.sensitive_rule, f.analysis_skip,
+               f.scanned_at, f.sensitive_markers, f.sensitive_rule, f.analysis_skip, f.scan_error_cause, f.scan_error,
                a.id AS ai_id, a.category AS ai_category, a.importance AS ai_importance,
                a.confidence AS ai_confidence, a.summary AS ai_summary,
                a.suggested_target AS ai_suggested_target, a.model_used AS ai_model_used,
                a.analyzed_at AS ai_analyzed_at, {0} AS ai_raw_response, a.error AS ai_error,
                a.is_ai_result AS ai_is_ai_result, a.sensitive_markers AS ai_sensitive_markers,
                a.certainty AS ai_certainty, a.attempts AS ai_attempts, a.previous_error AS ai_previous_error,
-               a.origin AS ai_origin, a.keep_hint AS ai_keep_hint,
+               a.origin AS ai_origin, a.keep_hint AS ai_keep_hint, a.keep_reason AS ai_keep_reason,
+               a.inherited_from_directory_node_id AS ai_inherited_from,
                o.id AS ovr_id, o.overridden_category AS ovr_category, o.overridden_target AS ovr_target,
                o.note AS ovr_note, o.overridden_at AS ovr_at,
                CASE WHEN dov.id IS NOT NULL THEN dov.verdict
@@ -190,6 +191,8 @@ public class JobReadRepository : IJobReadRepository
         public string? SensitiveMarkers { get; set; }
         public string? SensitiveRule { get; set; }
         public string? AnalysisSkip { get; set; }
+        public string? ScanErrorCause { get; set; }
+        public string? ScanError { get; set; }
 
         public long? AiId { get; set; }
         public int AiCategory { get; set; }
@@ -208,6 +211,8 @@ public class JobReadRepository : IJobReadRepository
         public string? AiPreviousError { get; set; }
         public string? AiOrigin { get; set; }
         public string? AiKeepHint { get; set; }
+        public string? AiKeepReason { get; set; }
+        public long? AiInheritedFrom { get; set; }
 
         public long? OvrId { get; set; }
         public int OvrCategory { get; set; }
@@ -239,7 +244,9 @@ public class JobReadRepository : IJobReadRepository
                 ScannedAt = ScannedAt,
                 SensitiveMarkers = SensitiveMarkerNames.Parse(SensitiveMarkers),
                 SensitiveRule = SensitiveRule,
-                AnalysisSkip = AnalysisSkip
+                AnalysisSkip = AnalysisSkip,
+                ScanErrorCause = ScanErrorCause,
+                ScanError = ScanError
             };
 
             if (AiId is { } aiId)
@@ -263,7 +270,9 @@ public class JobReadRepository : IJobReadRepository
                     Attempts = AiAttempts ?? 1,
                     PreviousError = AiPreviousError,
                     Origin = VerdictCodes.ParseNullable<ResultOrigin>(AiOrigin),
-                    KeepHint = VerdictCodes.ParseNullable<KeepHint>(AiKeepHint)
+                    KeepHint = VerdictCodes.ParseNullable<KeepHint>(AiKeepHint),
+                    KeepReason = AiKeepReason,
+                    InheritedFromDirectoryNodeId = AiInheritedFrom
                 };
             }
 

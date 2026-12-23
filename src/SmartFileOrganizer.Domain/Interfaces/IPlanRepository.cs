@@ -44,6 +44,9 @@ public interface IPlanJournal
     /// <summary>Every step of a plan, oldest first.</summary>
     Task<IReadOnlyList<PlanStep>> GetStepsAsync(long planId, CancellationToken ct = default);
 
+    /// <summary>The actions, of any plan, whose originals went away for the file at <paramref name="target"/> and are not back.</summary>
+    Task<IReadOnlyList<(long PlanId, long ActionId)>> GetMovedToAsync(string target, CancellationToken ct = default);
+
     /// <summary>The scanned files of a job at <paramref name="path"/> (a file) or below it (a folder).</summary>
     Task<IReadOnlyList<ScannedFile>> GetScannedFilesAsync(long jobId, string path, CancellationToken ct = default);
 

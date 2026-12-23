@@ -210,6 +210,11 @@ public static class EvalCommand
             return CommandOutcome.Fail(ExitCodes.OllamaUnavailable, ErrorCodes.OllamaUnavailable,
                 await DoctorCommand.WhyUnavailableAsync(services, ct) + " Use --stub for a run without a model.");
 
+        if (run.Lost is { } lost)
+            return CommandOutcome.Fail(ExitCodes.ModelServerLost, ErrorCodes.ModelServerLost,
+                $"The model server at {ollama.BaseUrl} did not answer for {lost.Waited.TotalMinutes:F1} min during " +
+                $"{AnalyzeCommand.PhaseName(lost.Phase)}. Nothing was measured and no run stored; run sfo eval again when it answers.");
+
         // With findings.json next to the truth, the findings are measured too: they need the duplicates and the
         // bundles, which cost no model call. Without a library, not_backed_up is not computed.
         var expectedFindings = EvalFindingTruth.LoadBeside(truthPath);

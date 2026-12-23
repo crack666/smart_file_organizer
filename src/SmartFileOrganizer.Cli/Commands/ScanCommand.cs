@@ -68,7 +68,7 @@ public static class ScanCommand
         {
             Description = "Scan a known place again and compare with its previous job: unchanged files keep checksum, " +
                           "analysis result and facts; new, changed, missing and moved files are listed. Keeps the rules and " +
-                          "the structure-only setting of the previous job unless --rules is given."
+                          "the structure-only setting of the previous job unless --rules is given. With --resume: finish a refresh that was cut off."
         };
 
         var command = new Command("scan", "Create a scan job for a folder and scan it, or resume a job.")
@@ -90,8 +90,6 @@ public static class ScanCommand
                 result.AddError("--role is set when a job is created; it cannot be given with --resume.");
             if (hasResume && result.GetValue(structureOnly))
                 result.AddError("--structure-only is fixed when a job is created; a resumed job keeps its setting.");
-            if (hasResume && result.GetValue(refresh))
-                result.AddError("--refresh creates a new job for a path; it cannot be given with --resume.");
         });
 
         CommandRunner.SetHandler(command, host, globals, async (ctx, ct) =>
@@ -110,6 +108,14 @@ public static class ScanCommand
             {
                 var existing = await JobArguments.RequireJobAsync(jobs, id, ct);
                 jobId = existing.Id;
+                if (ctx.ParseResult.GetValue(refresh))
+                {
+                    previousJobId = await services.GetRequiredService<IPlaceRepository>()
+                        .GetPreviousJobIdAsync(existing.RootPath, existing.Role, existing.Id, ct);
+                    ctx.Note(previousJobId is { } earlier
+                        ? $"Refreshing job {earlier} of {existing.RootPath}"
+                        : $"No completed scan of {existing.RootPath} is known; nothing can be taken over");
+                }
                 rulesChanged = rulesPath != null && profile.Hash != existing.RulesHash;
                 if (rulesChanged)
                     ctx.Note($"Job {jobId}: switching rules from '{existing.RulesName ?? "(none recorded)"}' to '{profile.Name}'; skipped and shallow folders are re-evaluated");
@@ -171,7 +177,7 @@ public static class ScanCommand
                 var job = await jobs.GetJobAsync(jobId, CancellationToken.None);
                 var result = job == null ? null : new ScanResult(JobView.From(job), resumeId != null, rulesChanged);
                 return CommandOutcome.Cancelled(
-                    $"Scan interrupted. Resume with: sfo scan --resume {jobId}",
+                    $"Scan interrupted. Resume with: sfo scan --resume {jobId}" + (ctx.ParseResult.GetValue(refresh) ? " --refresh" : string.Empty),
                     result,
                     result == null ? null : () => result.Job.ToLine());
             }

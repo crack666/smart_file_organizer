@@ -61,6 +61,8 @@ public sealed class ExchangeExportService
         var directories = await BuildDirectoriesAsync(job, output, ct);
         var dirIds = directories.Rows.ToDictionary(r => r.FullPath, r => r.Id, StringComparer.Ordinal);
 
+        // The job file says that the lines are complete, so the one of an earlier export goes before the first line is written.
+        File.Delete(Path.Combine(folder, ExchangeFormat.JobFile));
         var dirCount = await WriteLinesAsync(Path.Combine(folder, ExchangeFormat.DirectoriesFile), directories.Lines, ct);
         var fileCount = await WriteLinesAsync(Path.Combine(folder, ExchangeFormat.FilesFile), FilesAsync(job, dirIds, output, ct), ct);
 

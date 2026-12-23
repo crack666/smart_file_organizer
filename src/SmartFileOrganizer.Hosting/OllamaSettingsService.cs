@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using SmartFileOrganizer.Application.Services;
 using SmartFileOrganizer.Infrastructure.Ollama;
 
 namespace SmartFileOrganizer.Hosting;
@@ -41,7 +42,7 @@ public class OllamaSettingsService
         ollama["SystemPrompt"] = _options.SystemPrompt;
 
         Directory.CreateDirectory(Path.GetDirectoryName(_settingsPath)!);
-        await File.WriteAllTextAsync(_settingsPath, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }), ct);
+        await WholeFile.WriteTextAsync(_settingsPath, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }), ct);
     }
 
     /// <summary>The file as it is; empty when there is none. Keys are matched like the configuration does, without case.</summary>

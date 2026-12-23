@@ -127,6 +127,29 @@ public class ModelServerOutageTests : IDisposable
         Assert.All(ResultRows(), r => Assert.Equal(1, r.Attempts));
     }
 
+    /// <summary>An evaluation the server left in the middle measures nothing: its own exit code, and no stored run to compare with.</summary>
+    [Fact]
+    public async Task ServerStaysAway_DuringAnEvaluation_IsNoResult()
+    {
+        var truth = new Application.Evaluation.EvalTruthDocument(Application.Evaluation.EvalTruth.SchemaVersion,
+            new Application.Evaluation.EvalCorpusInfo("outage-test", 1, ModelFiles.Length), "data",
+            [new(".", "mixed"), new("docs", "mixed"), new("misc", "mixed")], [new("notes.txt", "document", [])]);
+        File.WriteAllText(Path.Combine(_dir, Application.Evaluation.EvalTruth.FileName),
+            JsonSerializer.Serialize(truth, Application.Evaluation.EvalJson.Options));
+        WriteSettings(maxWaitMinutes: 0.003);
+        _server.Script = _ => _server.Answered("classification") >= 2 ? FakeServerMode.Refusing : null;
+
+        var run = await SfoAsync("eval", _dir, "--json");
+
+        Assert.True(run.ExitCode == ExitCodes.ModelServerLost, run.Stdout + run.Stderr);
+        Assert.Equal("model_server_lost", run.Json().GetProperty("error").GetProperty("code").GetString());
+        await using var conn = new SqliteConnection($"Data Source={_dbPath};Pooling=False");
+        await conn.OpenAsync();
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT COUNT(*) FROM eval_runs";
+        Assert.Equal(0L, await cmd.ExecuteScalarAsync());
+    }
+
     [Fact]
     public async Task APermanentErrorOfOneFile_IsOneErrorAtThatFile_WithoutWaiting()
     {

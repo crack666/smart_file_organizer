@@ -200,6 +200,9 @@ public enum PlanRunReason
     /// <summary>The source differs from the scan in size, modification time, set of files or checksum.</summary>
     [JsonStringEnumMemberName("source_changed")] SourceChanged,
 
+    /// <summary>A name in the source ends with a dot or space, which Windows opens as another file; it is left alone.</summary>
+    [JsonStringEnumMemberName("name_not_readable")] NameNotReadable,
+
     /// <summary>The source is, or holds, a link or junction; links are never followed.</summary>
     [JsonStringEnumMemberName("source_has_link")] SourceHasLink,
 
@@ -229,6 +232,9 @@ public enum PlanRunReason
 
     /// <summary>Taking back: something lies at the place of the original; it is not overwritten.</summary>
     [JsonStringEnumMemberName("original_occupied")] OriginalOccupied,
+
+    /// <summary>Taking back: another action gave its original away for the file at the target, so the copy stays.</summary>
+    [JsonStringEnumMemberName("target_in_use")] TargetInUse,
 
     /// <summary>Taking back: the held original no longer has its checksum.</summary>
     [JsonStringEnumMemberName("held_changed")] HeldChanged,

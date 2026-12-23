@@ -293,9 +293,34 @@ public partial class MainViewModel : ViewModelBase
         IsShowingWelcome = RecentScans.Count > 0;
     }
 
+    /// <summary>The question before a job is deleted; null while none is asked.</summary>
+    [ObservableProperty] private PlanConfirmationViewModel? _confirmation;
+
     [RelayCommand]
     private async Task DeleteRecentScanAsync(ScanJob job)
     {
+        if (Confirmation is not null) return;
+        var lines = new List<string>
+        {
+            $"{job.RootPath}: Scan, Analyse, Korrekturen, Entscheidungen und Pläne werden aus der Datenbank gelöscht. Das lässt sich nicht zurücknehmen.",
+            "Deine Dateien bleiben, wo sie sind."
+        };
+        // Without its journal nothing knows any more which original in the hold folder belongs where.
+        var held = await Plan.HeldOfJobAsync(job.Id);
+        if (held.Files > 0)
+            lines.Add($"Achtung: Im Papierkorb ({held.Folder}) liegen noch {PlanDisplay.Files(held.Files)} ({PlanDisplay.Size(held.Bytes)}). "
+                      + "Ohne den Job kann die App sie weder zurücklegen noch löschen. Erst im Plan „Zurücknehmen“ oder „Papierkorb leeren“.");
+        var confirmation = new PlanConfirmationViewModel("Job löschen?", lines, held.Files > 0 ? "Trotzdem löschen" : "Job löschen", isDanger: true);
+        Confirmation = confirmation;
+        try
+        {
+            if (!await confirmation.Answer) return;
+        }
+        finally
+        {
+            Confirmation = null;
+        }
+
         await _scanJobService.DeleteJobAsync(job.Id);
         var item = RecentScans.FirstOrDefault(r => r.Job.Id == job.Id);
         if (item != null) RecentScans.Remove(item);

@@ -317,7 +317,7 @@ public partial class PlanViewModel : ViewModelBase
         // The lines and the detail say what executing does, which depends on the switch.
         Apply(State);
         StatusText = keep
-            ? "Quelle bleibt unberührt: Umziehen kopiert nur, nichts wird entfernt."
+            ? "Quelle bleibt unberührt: Umziehen kopiert nur, nichts wird entfernt." + (IsRunning ? " Der laufende Schritt hält vor dem nächsten Original an." : string.Empty)
             : "Quelle darf wieder entfernt werden (Schritt 2).";
     }
 
@@ -981,7 +981,7 @@ public partial class PlanViewModel : ViewModelBase
         var run = dry.Items.Where(i => i.Outcome == "would_run").ToList();
         if (run.Count == 0)
         {
-            StatusText = "Schritt 1: nichts zu tun (keine freigegebene Aktion ohne Problem).";
+            StatusText = "Schritt 1: nichts zu tun (keine freigegebene Aktion ohne Problem)." + SensitiveHint(p.Plan.Id, dry, remove: false);
             return;
         }
         var lines = new List<string>(PlanOutcomeSummary.BeforeApply(
@@ -1002,6 +1002,7 @@ public partial class PlanViewModel : ViewModelBase
                       ? $"{PlanDisplay.Files(checks.Sum(i => i.Files))} für den Papierkorb ohne Kopie werden nur mit dem Scan verglichen. "
                       : string.Empty)
                   + "Kein Original wird in diesem Schritt angefasst.");
+        if (SensitiveHint(p.Plan.Id, dry, remove: false) is { Length: > 0 } alone) lines.Add(alone.Trim());
         if (!await ConfirmAsync("Ausführen, Schritt 1 von 2", lines, "Kopieren und prüfen", isDanger: false)) return;
         await RunAsync("Schritt 1 · kopieren und prüfen", shown,
             (o, ct) => _executor.ApplyAsync(p.Plan.Id, o, ct));
@@ -1019,7 +1020,7 @@ public partial class PlanViewModel : ViewModelBase
         var run = dry.Items.Where(i => i.Outcome == "would_run").ToList();
         if (run.Count == 0)
         {
-            StatusText = "Schritt 2: nichts zu tun (kein Original wartet; erst Schritt 1 ausführen).";
+            StatusText = "Schritt 2: nichts zu tun (kein Original wartet; erst Schritt 1 ausführen)." + SensitiveHint(p.Plan.Id, dry, remove: true);
             return;
         }
         var lines = new List<string>(PlanOutcomeSummary.BeforeRemove(
@@ -1031,6 +1032,7 @@ public partial class PlanViewModel : ViewModelBase
             $"In den Papierkorb kommen: {PlanDisplay.Size(run.Sum(i => i.Bytes))} ({PlanDisplay.Files(run.Sum(i => i.Files))}). "
             + "Der Papierkorb liegt auf dem Laufwerk der Quelle: Platz wird dort erst mit „Papierkorb leeren“ frei."
         };
+        if (SensitiveHint(p.Plan.Id, dry, remove: true) is { Length: > 0 } alone) lines.Add(alone.Trim());
         if (!await ConfirmAsync("Ausführen, Schritt 2 von 2: Originale in den Papierkorb?", lines, "In den Papierkorb", isDanger: true)) return;
         await RunAsync("Schritt 2 · Originale in den Papierkorb", shown,
             (o, ct) => _executor.RemoveSourcesAsync(p.Plan.Id, o, ct));
@@ -1113,6 +1115,38 @@ public partial class PlanViewModel : ViewModelBase
             .ToList();
     }
 
+    /// <summary>
+    /// The released sensitive actions a run of this view leaves out, with the command that runs them: a sensitive action
+    /// runs only when named one by one. Empty when there is none.
+    /// </summary>
+    private static string SensitiveHint(long planId, PlanRunReport dry, bool remove)
+    {
+        var ids = dry.Items.Where(i => i.Reasons.Contains(PlanRunReason.SingleDecision.ToCode())).Select(i => i.ActionId).ToList();
+        if (ids.Count == 0) return string.Empty;
+        var command = $"sfo plan apply {planId} {string.Join(" ", ids.Select(id => $"--action {id}"))}{(remove ? " --remove-sources" : string.Empty)} --execute";
+        return $" {(ids.Count == 1 ? "1 freigegebene sensible Aktion läuft" : $"{ids.Count} freigegebene sensible Aktionen laufen")} hier nicht mit, nur einzeln benannt: {command}";
+    }
+
+    /// <summary>What still lies in the bin of every plan of a job; for the question before the job is deleted.</summary>
+    public async Task<PlanHoldSummary> HeldOfJobAsync(long jobId)
+    {
+        var sum = new PlanHoldSummary(string.Empty, 0, 0, 0, 0);
+        try
+        {
+            foreach (var plan in await _plans.ListAsync(jobId))
+            {
+                var held = await _executor.GetHeldAsync(plan.Id);
+                sum = new PlanHoldSummary(held.Folder, sum.Files + held.Files, sum.Bytes + held.Bytes,
+                    sum.DiscardedFiles + held.DiscardedFiles, sum.DiscardedBytes + held.DiscardedBytes);
+            }
+        }
+        catch (Exception ex) when (ex is PlanException or JobReadException)
+        {
+            // A plan that cannot be read says nothing about its bin; the question is asked all the same.
+        }
+        return sum;
+    }
+
     /// <summary>A failure for the status line; the executor speaks English.</summary>
     private static string Explain(Exception ex) => ex is PlanException { Failure: PlanFailure.RootUnreachable } away
         ? "Quelle oder Bibliothek ist nicht erreichbar (Freigabe nicht verbunden, Laufwerk nicht angesteckt?). "
@@ -1188,6 +1222,8 @@ public partial class PlanViewModel : ViewModelBase
             var other = report.Items.Count(i => i.Reasons.Contains(PlanRunReason.ChangedSinceShown.ToCode()));
             StatusText = other > 0
                 ? $"{title}: {other} Aktionen ausgelassen, weil sie sich seit der Rückfrage geändert haben; bitte neu ansehen."
+                : report.Items.Any(i => i.Reasons.Contains(PlanRunReason.KeepSource.ToCode()) && i.Outcome is "skipped" or "partial")
+                ? $"{title}: angehalten, „Quelle nicht anfassen“ ist an. Was noch an seinem Platz lag, bleibt dort."
                 : incomplete == 0 ? $"{title}: fertig." : $"{title}: {incomplete} Aktionen nicht vollständig, siehe Liste.";
         }
         catch (OperationCanceledException)

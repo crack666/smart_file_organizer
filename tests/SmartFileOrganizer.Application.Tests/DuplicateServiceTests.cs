@@ -259,6 +259,32 @@ public class DuplicateServiceTests : IDisposable
         Assert.Contains(loose.Files, f => f.FullPath.EndsWith(Path.Combine("Downloads", "foto.jpg"), StringComparison.Ordinal));
     }
 
+    /// <summary>"In the library" is said of a folder only when the library holds every file of it (Issue 151).</summary>
+    [Fact]
+    public async Task ACopiedFolder_WithAFileTheLibraryLacks_IsOnlyPartlyHeld()
+    {
+        var files = Enumerable.Range(0, 4).Select(i => Bytes(60 + i, 150_000 + i)).ToList();
+        for (var i = 0; i < 4; i++)
+        {
+            Write($"stick/Urlaub/{i}.jpg", files[i]);
+            Write($"ablage/Urlaub/{i}.jpg", files[i]);
+            Write($"stick2/Feier/{i}.jpg", Bytes(70 + i, 160_000 + i));
+            Write($"ablage/Feier/{i}.jpg", Bytes(70 + i, 160_000 + i));
+        }
+        Write("stick/Urlaub/nur-hier.jpg", Bytes(69, 1234));
+        var stick = await ScanAsync("stick", ScanRole.Source);
+        var stick2 = await ScanAsync("stick2", ScanRole.Source);
+        var library = await ScanAsync("ablage", ScanRole.Library);
+
+        var report = await CreateService().ReportAsync([stick.Id, stick2.Id, library.Id], new DuplicateOptions(Verify: true));
+
+        var holiday = report.Groups.Single(g => g.Folders.Any(f => f.Path.Contains("Urlaub", StringComparison.Ordinal) || f.Path.EndsWith("stick", StringComparison.Ordinal)));
+        Assert.Equal(DuplicateScope.Folders, holiday.Scope);
+        Assert.Equal("source_copies_partly_held", holiday.Advice.ToCode());
+        var party = report.Groups.Single(g => g != holiday);
+        Assert.Equal(DuplicateAdvice.SourceCopiesHeld, party.Advice);
+    }
+
     // ------------------------------------------------------------------ the comparison is unchanged
 
     [Fact]

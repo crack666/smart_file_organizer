@@ -140,15 +140,16 @@ public class FileRepository : IFileRepository
         if (nodes.Count == 0) return nodes;
 
         // Step 2: load classifications for these files in one query
-        var ids = nodes.Select(n => n.Id).ToList();
+        // By a subquery, not by a list of ids: SQLite takes at most 32,766 parameters, and a folder can hold more files.
+        const string inFolder = " WHERE file_node_id IN (SELECT id FROM file_nodes WHERE job_id = @jobId AND parent_path = @parentPath)";
         var classifications = (await conn.QueryAsync<ClassificationRepository.Row>(
-            ClassificationRepository.SelectSql + " WHERE file_node_id IN @ids",
-            new { ids })).Select(r => r.Finish()).ToDictionary(c => c.FileNodeId);
+            ClassificationRepository.SelectSql + inFolder,
+            new { jobId, parentPath })).Select(r => r.Finish()).ToDictionary(c => c.FileNodeId);
 
         // Step 3: load user overrides
         var overrides = (await conn.QueryAsync<UserOverride>(
-            "SELECT * FROM user_overrides WHERE file_node_id IN @ids",
-            new { ids })).ToDictionary(u => u.FileNodeId);
+            "SELECT * FROM user_overrides" + inFolder,
+            new { jobId, parentPath })).ToDictionary(u => u.FileNodeId);
 
         // Step 4: attach
         foreach (var node in nodes)
@@ -347,14 +348,47 @@ public class FileRepository : IFileRepository
         if (ids.Count == 0) return;
         await using var conn = _db.CreateConnection();
         await conn.OpenAsync(ct);
-        await conn.ExecuteAsync(
-            "UPDATE file_nodes SET status = @skipped WHERE id IN @ids AND status = @discovered",
+        await SetStatusAsync(conn, ids, FileNodeStatus.Discovered, FileNodeStatus.Skipped, ct);
+    }
+
+    /// <summary>In portions (a statement takes a limited number of parameters) and in one transaction.</summary>
+    private static async Task SetStatusAsync(Microsoft.Data.Sqlite.SqliteConnection conn, IReadOnlyList<long> ids,
+        FileNodeStatus from, FileNodeStatus to, CancellationToken ct)
+    {
+        await using var tx = await conn.BeginTransactionAsync(ct);
+        foreach (var part in ids.Chunk(500))
+            await conn.ExecuteAsync(new CommandDefinition("UPDATE file_nodes SET status = @to WHERE id IN @part AND status = @from",
+                new { to = (int)to, from = (int)from, part }, tx, cancellationToken: ct));
+        await tx.CommitAsync(ct);
+    }
+
+    public async Task ResetReviewStatusAsync(long id, CancellationToken ct = default)
+    {
+        await using var conn = _db.CreateConnection();
+        await conn.OpenAsync(ct);
+        await conn.ExecuteAsync(new CommandDefinition(
+            """
+            UPDATE file_nodes SET status = CASE
+                WHEN EXISTS (SELECT 1 FROM ai_results a WHERE a.file_node_id = file_nodes.id AND a.error IS NOT NULL) THEN @error
+                WHEN EXISTS (SELECT 1 FROM ai_results a WHERE a.file_node_id = file_nodes.id) THEN @analyzed
+                WHEN analysis_skip IS NOT NULL THEN @skipped
+                WHEN EXISTS (
+                    SELECT 1 FROM directory_nodes d
+                    LEFT JOIN directory_verdicts v ON v.directory_node_id = d.id
+                    LEFT JOIN directory_overrides dov ON dov.directory_node_id = d.id
+                    WHERE d.job_id = file_nodes.job_id AND d.full_path = file_nodes.parent_path
+                      AND COALESCE(dov.verdict, v.verdict) IN ('unit', 'system')) THEN @skipped
+                ELSE @discovered END
+            WHERE id = @id
+            """,
             new
             {
+                id,
+                error = (int)FileNodeStatus.Error,
+                analyzed = (int)FileNodeStatus.AiAnalyzed,
                 skipped = (int)FileNodeStatus.Skipped,
-                ids,
                 discovered = (int)FileNodeStatus.Discovered
-            });
+            }, cancellationToken: ct));
     }
 
     public async Task MarkAsProcessingAsync(IReadOnlyList<long> ids, CancellationToken ct = default)
@@ -362,14 +396,7 @@ public class FileRepository : IFileRepository
         if (ids.Count == 0) return;
         await using var conn = _db.CreateConnection();
         await conn.OpenAsync(ct);
-        await conn.ExecuteAsync(
-            "UPDATE file_nodes SET status = @processing WHERE id IN @ids AND status = @discovered",
-            new
-            {
-                processing = (int)FileNodeStatus.Processing,
-                ids,
-                discovered = (int)FileNodeStatus.Discovered
-            });
+        await SetStatusAsync(conn, ids, FileNodeStatus.Discovered, FileNodeStatus.Processing, ct);
     }
 
     public async Task ResetStaleProcessingAsync(long jobId, CancellationToken ct = default)

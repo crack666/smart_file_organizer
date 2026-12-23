@@ -48,7 +48,9 @@ public class DatabaseContext
 
     public string DatabasePath { get; }
 
-    public SqliteConnection CreateConnection()
+    /// <param name="durable">A commit is on the disk when it returns, also after a power cut: for the journal of a plan,
+    /// whose steps must be there before (and after) a file is moved.</param>
+    public SqliteConnection CreateConnection(bool durable = false)
     {
         var connection = new SqliteConnection(_connectionString);
         // synchronous is a setting of the connection, not of the file. NORMAL is safe with WAL (the
@@ -59,7 +61,7 @@ public class DatabaseContext
             if (change.CurrentState != System.Data.ConnectionState.Open || sender is not SqliteConnection opened)
                 return;
             using var command = opened.CreateCommand();
-            command.CommandText = "PRAGMA synchronous=NORMAL;";
+            command.CommandText = durable ? "PRAGMA synchronous=FULL;" : "PRAGMA synchronous=NORMAL;";
             command.ExecuteNonQuery();
         };
         return connection;

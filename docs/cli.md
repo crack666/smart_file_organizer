@@ -54,7 +54,7 @@ re-evaluate the folders stored as skipped or shallow; `rules_changed` is then `t
 |---|---|
 | `--role source\|library` | Only with `<path>`. `source` (default): a medium to clean up. `library`: the user's organised archive (NAS, a folder on disk); it is only read, never changed and never analysed by a model (`sfo analyze` refuses it with `wrong_role`). The role is fixed when the job is created. |
 | `--structure-only` | Only with `<path>`. Records names, sizes and dates and opens no file: sensitive files are marked by name and extension only, without looking at their first bytes. The job keeps the flag (`structure_only` in the job view), so a later `--resume` scans the same way. Use it for `sfo library review`. |
-| `--refresh` | Only with `<path>`. Scan a known place again and compare with its previous completed job (same root and role; without `--role` a library job of the root is found too). See below. |
+| `--refresh` | With `--resume <job>` (since 23.12.2026, Issue 151): finish a refresh that was cut off and take the earlier results over then. With `<path>`: Scan a known place again and compare with its previous completed job (same root and role; without `--role` a library job of the root is found too). See below. |
 
 Every completed scan makes its root a known place (`sfo places`). The scan leaves out the hold folder of
 `sfo plan apply` (`<root>/.sfo-hold`, recorded as a skipped folder) and every move notice (`_moved-files.txt`, see
@@ -2633,7 +2633,7 @@ lines when it starts or stops waiting for the model server (see `sfo analyze`); 
 | 1 | The command ran but could not do its job | `job_not_found`, `path_not_found`, `scan_failed`, `scan_not_completed`, `wrong_role`, `compare_incomplete`, `comparison_not_found`, `database_error`, `model_missing`, `rules_invalid`, `words_invalid`, `output_inside_job`, `export_failed`, `truth_invalid`, `run_not_found`, `output_not_empty`, `bundle_not_found`, `patterns_invalid`, `library_patterns_invalid`, `settings_invalid`, `finding_not_found`, `targets_invalid`, `plan_not_found`, `action_not_found`, `plan_change_refused`, `library_invalid`, `import_invalid`, `plan_run_incomplete`, `library_unreachable`, `root_unreachable`, `placement_refused`, `inventory_invalid`, `internal_error` |
 | 2 | Wrong invocation: unknown command or option, missing or invalid value; a model connection that cannot be used as set (unknown provider or profile, address without `http://`) | `usage`, `settings_invalid` |
 | 3 | Model server not reachable | `ollama_unavailable` |
-| 4 | The model server went away during `sfo analyze` and did not come back within `ModelServer.MaxWaitMinutes`; open items stay open, run the command again | `model_server_lost` |
+| 4 | The model server went away during `sfo analyze` or `sfo eval` and did not come back within `ModelServer.MaxWaitMinutes`; open items stay open, run the command again | `model_server_lost` |
 | 130 | Interrupted with Ctrl+C; stored work stays and the command can be run again | `cancelled` |
 
 A second Ctrl+C terminates the process immediately.

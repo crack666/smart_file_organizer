@@ -213,6 +213,49 @@ public class ExchangeFormatTests : IDisposable
         Assert.Equal(JsonValueKind.Null, notes.GetProperty("result").ValueKind);
     }
 
+    /// <summary>What the database holds reaches the lines: the keep reason, the folder a result came from, and why a file could not be read.</summary>
+    [Fact]
+    public async Task Export_CarriesKeepReason_InheritedFolder_AndScanError()
+    {
+        var job = await PrepareAsync();
+        await using (var conn = new SqliteConnection($"Data Source={_dbPath};Pooling=False"))
+        {
+            await conn.OpenAsync();
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = """
+                UPDATE file_nodes SET scan_error_cause = 'access_denied' WHERE name = 'notes.txt';
+                UPDATE ai_results SET keep_reason = 'the only copy',
+                       inherited_from_directory_node_id = (SELECT id FROM directory_nodes WHERE name = 'Urlaub 2024')
+                 WHERE file_node_id = (SELECT id FROM file_nodes WHERE name = 'Strand.png');
+                """;
+            await cmd.ExecuteNonQueryAsync();
+        }
+        var files = Lines(Path.Combine(await ExportAsync(job), ExchangeFormat.FilesFile));
+        JsonElement File(string name) => files.Single(f => f.GetProperty("name").GetString() == name);
+        Assert.Equal("access_denied", File("notes.txt").GetProperty("scan_error_cause").GetString());
+        var result = File("Strand.png").GetProperty("result");
+        Assert.Equal("the only copy", result.GetProperty("keep_reason").GetString());
+        Assert.Equal(File("Strand.png").GetProperty("directory_id").GetInt64(), result.GetProperty("inherited_from_directory_id").GetInt64());
+    }
+
+    /// <summary>job.json says that the lines beside it are complete, so a second export takes the old one away first.</summary>
+    [Fact]
+    public async Task Export_CutOff_LeavesNoJobFileOfAnEarlierExport()
+    {
+        var job = await PrepareAsync();
+        var folder = await ExportAsync(job);
+        await using var sp = CoreServices();
+        await sp.InitializeSmartFileOrganizerDatabaseAsync();
+        // The folder of a line file is taken: the export stops in the middle.
+        System.IO.File.Delete(Path.Combine(folder, ExchangeFormat.FilesFile));
+        Directory.CreateDirectory(Path.Combine(folder, ExchangeFormat.FilesFile));
+
+        await Assert.ThrowsAnyAsync<Exception>(() => sp.GetRequiredService<ExchangeExportService>()
+            .ExportAsync(job, folder, Application.Sensitivity.SensitiveOutputOptions.Default));
+
+        Assert.False(System.IO.File.Exists(Path.Combine(folder, ExchangeFormat.JobFile)));
+    }
+
     [Fact]
     public async Task Export_AccessData_KeepsItsClassificationButNotItsText()
     {

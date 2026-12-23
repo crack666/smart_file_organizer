@@ -386,24 +386,7 @@
 
         <!-- ===== Confirmation before a step that changes files ===== -->
         <Grid Grid.Row="0" Grid.RowSpan="5" Background="#B0000000" IsVisible="{Binding HasConfirmation}">
-            <Border Background="#2D2D30" BorderBrush="#5A626B" BorderThickness="1" CornerRadius="6" Padding="20,16"
-                    MaxWidth="760" HorizontalAlignment="Center" VerticalAlignment="Center">
-                <StackPanel Spacing="8">
-                    <TextBlock Text="{Binding Confirmation.Title}" FontSize="16" FontWeight="SemiBold" Foreground="White" />
-                    <ItemsControl ItemsSource="{Binding Confirmation.Lines}">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="x:String">
-                                <TextBlock Text="{Binding}" Foreground="#D0D0D0" FontSize="13" TextWrapping="Wrap" Margin="0,2" />
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,8,0,0">
-                        <Button Content="Abbrechen" Command="{Binding Confirmation.CancelCommand}" />
-                        <Button Content="{Binding Confirmation.ConfirmText}" Command="{Binding Confirmation.AcceptCommand}"
-                                Background="{Binding Confirmation.ConfirmColor}" Foreground="White" />
-                    </StackPanel>
-                </StackPanel>
-            </Border>
+            <views:ConfirmationView DataContext="{Binding Confirmation}" />
         </Grid>
 
         <!-- ===== Ziel ändern: a folder of the plan's libraries ===== -->

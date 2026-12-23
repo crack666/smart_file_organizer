@@ -626,6 +626,86 @@ public class PlanViewModelTests : IDisposable
         Assert.Contains("seit der Rückfrage geändert", vm.StatusText);
     }
 
+    /// <summary>A released sensitive action runs only when named on the command line; the view says so instead of passing over it in silence.</summary>
+    [Fact]
+    public async Task AReleasedSensitiveAction_IsNamedWithTheCommandThatRunsIt()
+    {
+        await _bed.CreatePlanAsync(agentApproves: false);
+        var vm = await _bed.OpenPlanAsync();
+        vm.SelectedRow = vm.AllActions.Single(r => r.Action.Sensitive);
+        await vm.SetSelectedOutcomeCommand.ExecuteAsync(PlanOutcome.Bin);
+        vm.SelectedRow = vm.AllActions.Single(r => r.Action.Sensitive);
+        await vm.ReleaseSelectedCommand.ExecuteAsync(null);
+        var command = $"sfo plan apply {_bed.PlanId} --action {vm.SelectedAction!.Id} --execute";
+
+        // Nothing else is released: the status line carries the hint.
+        await vm.ApplyCommand.ExecuteAsync(null);
+        Assert.Contains("nichts zu tun", vm.StatusText);
+        Assert.Contains(command, vm.StatusText);
+
+        // With something to do, the confirmation does.
+        vm.SelectedRow = Row(vm, "Rechnung_Strom.pdf");
+        await vm.ReleaseSelectedCommand.ExecuteAsync(null);
+        var step1 = vm.ApplyCommand.ExecuteAsync(null);
+        var ask = await ConfirmationAsync(vm, step1);
+        Assert.Contains(ask.Lines, l => l.Contains(command));
+        ask.CancelCommand.Execute(null);
+        await step1;
+    }
+
+    /// <summary>"Quelle nicht anfassen" while step 2 runs: the next original stays, and the view says what the switch did.</summary>
+    [Fact]
+    public async Task KeepSource_SwitchedOnDuringARun_HoldsFromTheNextOriginal()
+    {
+        await _bed.CreatePlanAsync();
+        var vm = await _bed.OpenPlanAsync();
+        var step1 = vm.ApplyCommand.ExecuteAsync(null);
+        (await ConfirmationAsync(vm, step1)).AcceptCommand.Execute(null);
+        await step1;
+        var executor = _bed.GuiServices().GetRequiredService<PlanExecutor>();
+        _bed.Hook = (point, _) =>
+        {
+            if (point != PlanExecutionHooks.BeforeHold || vm.KeepSource) return;
+            vm.KeepSource = true;
+            Waiting.UntilWithoutUi(() => executor.GetKeepSourceAsync(_bed.JobId).GetAwaiter().GetResult()).GetAwaiter().GetResult();
+        };
+        var step2 = vm.RemoveSourcesCommand.ExecuteAsync(null);
+        (await ConfirmationAsync(vm, step2)).AcceptCommand.Execute(null);
+        await step2;
+
+        Assert.Single(Directory.GetFiles(Path.Combine(_bed.Tree, PlanExecutor.HoldFolderName), "*", SearchOption.AllDirectories));
+        Assert.Contains("„Quelle nicht anfassen“", vm.StatusText);
+        Assert.DoesNotContain("fertig", vm.StatusText);
+    }
+
+    /// <summary>Deleting a job asks first, and says when originals still lie in the bin that nothing could put back without it.</summary>
+    [Fact]
+    public async Task DeletingAJob_AsksFirst_AndNamesOriginalsStillInTheBin()
+    {
+        await _bed.CreatePlanAsync();
+        await _bed.OkAsync("plan", "apply", _bed.PlanId.ToString(), "--execute");
+        await _bed.OkAsync("plan", "apply", _bed.PlanId.ToString(), "--remove-sources", "--execute");
+        var main = _bed.GuiServices().GetRequiredService<MainViewModel>();
+        await Waiting.UntilWithoutUi(() => main.RecentScans.Any(r => r.Job.Id == _bed.JobId));
+        var job = main.RecentScans.Single(r => r.Job.Id == _bed.JobId).Job;
+
+        var declined = main.DeleteRecentScanCommand.ExecuteAsync(job);
+        await Waiting.UntilWithoutUi(() => main.Confirmation is not null || declined.IsCompleted);
+        Assert.NotNull(main.Confirmation);
+        Assert.True(main.Confirmation.IsDanger);
+        Assert.Contains(main.Confirmation.Lines, l => l.Contains(PlanExecutor.HoldFolderName) && l.Contains("7 Dateien"));
+        main.Confirmation.CancelCommand.Execute(null);
+        await declined;
+        Assert.Equal(1, await _bed.ScalarAsync($"SELECT COUNT(*) FROM scan_jobs WHERE id = {_bed.JobId}"));
+
+        var deleted = main.DeleteRecentScanCommand.ExecuteAsync(job);
+        await Waiting.UntilWithoutUi(() => main.Confirmation is not null);
+        main.Confirmation!.AcceptCommand.Execute(null);
+        await deleted;
+        Assert.Equal(0, await _bed.ScalarAsync($"SELECT COUNT(*) FROM scan_jobs WHERE id = {_bed.JobId}"));
+        Assert.DoesNotContain(main.RecentScans, r => r.Job.Id == _bed.JobId);
+    }
+
     [Fact]
     public async Task EmptyingTheBin_DeletesOnlyWhatTheConfirmationNamed()
     {

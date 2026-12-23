@@ -641,7 +641,7 @@ public sealed partial class LibraryTargetService
         try
         {
             Directory.CreateDirectory(_options.PatternsDirectory);
-            await File.WriteAllTextAsync(file, TargetStructureFile.Serialize(built) + Environment.NewLine, ct);
+            await SmartFileOrganizer.Application.Services.WholeFile.WriteTextAsync(file, TargetStructureFile.Serialize(built) + Environment.NewLine, ct);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
