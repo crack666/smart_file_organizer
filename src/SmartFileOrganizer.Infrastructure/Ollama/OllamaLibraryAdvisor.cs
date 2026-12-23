@@ -129,8 +129,9 @@ public sealed class OllamaLibraryAdvisor : ILibraryAdvisor
         sb.AppendLine("- outline: the target structure in at most three levels (path, purpose, pattern for the names of the folders inside, if any).");
         sb.AppendLine($"Write reasons and purposes in {language}. Keep folder names in their own language.");
         sb.AppendLine();
+        sb.AppendLine(PromptData.Rule);
         sb.AppendLine("Facts:");
-        sb.Append(facts);
+        PromptData.AppendBlock(sb, facts);
         return sb.ToString();
     }
 
@@ -151,8 +152,9 @@ public sealed class OllamaLibraryAdvisor : ILibraryAdvisor
         sb.AppendLine("holds (file types: image, video, audio, document, archive, code, executable, database, font, other), reason, examples (folder names from the facts that would go there).");
         sb.AppendLine($"Write reasons in {language}.");
         sb.AppendLine();
+        sb.AppendLine(PromptData.Rule);
         sb.AppendLine("Facts:");
-        sb.Append(facts);
+        PromptData.AppendBlock(sb, facts);
         return sb.ToString();
     }
 
@@ -171,8 +173,9 @@ public sealed class OllamaLibraryAdvisor : ILibraryAdvisor
         sb.AppendLine();
         sb.AppendLine("Answer with JSON only: purposes, each with path (exactly as listed) and purpose.");
         sb.AppendLine();
+        sb.AppendLine(PromptData.Rule);
         sb.AppendLine("Facts:");
-        sb.Append(facts);
+        PromptData.AppendBlock(sb, facts);
         return sb.ToString();
     }
 
@@ -194,8 +197,9 @@ public sealed class OllamaLibraryAdvisor : ILibraryAdvisor
         sb.AppendLine();
         sb.AppendLine("Answer with JSON only: name, reason.");
         sb.AppendLine();
+        sb.AppendLine(PromptData.Rule);
         sb.AppendLine("Facts:");
-        sb.Append(facts);
+        PromptData.AppendBlock(sb, facts);
         return sb.ToString();
     }
 
@@ -216,6 +220,7 @@ public sealed class OllamaLibraryAdvisor : ILibraryAdvisor
         sb.AppendLine("You decide where files belong in a person's own archive. You get a description of a group of files (what pictures");
         sb.AppendLine("show, or kind and issuer of documents, with how many files show each value) and, per candidate folder, its name,");
         sb.AppendLine("its period and the same kind of description made from a few of its files. You never see the files themselves.");
+        sb.AppendLine(PromptData.Rule);
         sb.AppendLine();
         sb.AppendLine("For each candidate answer one code:");
         sb.AppendLine("- fits: both sides share one concrete feature: the same occasion (the same trip, the same party), the same person or");

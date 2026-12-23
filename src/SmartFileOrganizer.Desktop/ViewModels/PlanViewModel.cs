@@ -750,8 +750,13 @@ public partial class PlanViewModel : ViewModelBase
     [RelayCommand]
     private void OpenSelected()
     {
-        if (SelectedAction is { } r) _shell.Open(r.Action.SourcePath);
+        if (SelectedAction is { } r && !_shell.Open(r.Action.SourcePath)) StatusText = NotOpenedText(r.Action.SourcePath);
     }
+
+    /// <summary>What the status line says when "Öffnen" only showed the file in its folder.</summary>
+    internal static string NotOpenedText(string path) => File.Exists(path)
+        ? $"„{Path.GetFileName(path)}“ wird nicht geöffnet: Die Datei könnte ein Programm sein. Sie ist im Ordner markiert."
+        : $"„{Path.GetFileName(path)}“ ist nicht mehr da.";
 
     /// <summary>
     /// "Abspielen" beside the preview of a video or sound file: the default program plays it. There is no player in the
@@ -761,7 +766,7 @@ public partial class PlanViewModel : ViewModelBase
     [RelayCommand]
     private void PlaySelected()
     {
-        if (CanPlay && SelectedAction is { } r) _shell.Open(r.Action.SourcePath);
+        if (CanPlay) OpenSelected();
     }
 
     [RelayCommand]
@@ -840,8 +845,8 @@ public partial class PlanViewModel : ViewModelBase
             return;
         }
 
-        var shows = _sensitive.ShowsContent(file.SensitiveMarkers);
-        var markers = SensitiveMarkerNames.ToTokens(file.SensitiveMarkers);
+        var shows = _sensitive.ShowsContent(SensitiveOutputGuard.GetMarkers(file));
+        var markers = SensitiveMarkerNames.ToTokens(SensitiveOutputGuard.GetMarkers(file));
         DetailMarker = markers.Count > 0 ? "Merkmal: " + string.Join(", ", markers) : string.Empty;
         DetailDescription = file.Classification is { } c
             ? $"{c.Category}" + (shows && !string.IsNullOrWhiteSpace(c.Summary) ? " · " + c.Summary : string.Empty)
@@ -878,10 +883,10 @@ public partial class PlanViewModel : ViewModelBase
         DetailFacts = $"Ordner · {PlanDisplay.Files(a.Files)} · {PlanDisplay.Size(a.Bytes)}" + Environment.NewLine
                       + string.Join(Environment.NewLine, files.Take(12).Select(f => "  " + f.Name))
                       + (files.Count > 12 ? $"{Environment.NewLine}  … und {files.Count - 12} weitere" : string.Empty);
-        if (files.Any(f => f.SensitiveMarkers != SensitiveMarker.None))
+        if (files.Any(SensitiveOutputGuard.IsSensitive))
             DetailMarker = "Merkmal: enthält markierte Dateien";
-        var first = files.FirstOrDefault(f => f.FileType == FileType.Image && _sensitive.ShowsContent(f.SensitiveMarkers))
-                    ?? files.FirstOrDefault(f => _sensitive.ShowsContent(f.SensitiveMarkers));
+        var first = files.FirstOrDefault(f => f.FileType == FileType.Image && _sensitive.ShowsContent(SensitiveOutputGuard.GetMarkers(f)))
+                    ?? files.FirstOrDefault(f => _sensitive.ShowsContent(SensitiveOutputGuard.GetMarkers(f)));
         if (first is null)
         {
             SetPreview(null, string.Empty, "Keine Vorschau für diesen Ordner.");

@@ -213,7 +213,7 @@
                             <TextBlock Text="{Binding DetailSource}" Classes="small" TextWrapping="Wrap" />
                             <WrapPanel Margin="0,6,0,0">
                                 <Button Classes="compact" Content="Öffnen" Command="{Binding OpenSelectedCommand}"
-                                        ToolTip.Tip="Mit dem Standardprogramm öffnen (auch Doppelklick oder Eingabetaste in der Liste)" />
+                                        ToolTip.Tip="Mit dem Standardprogramm öffnen (auch Doppelklick oder Eingabetaste in der Liste); Programme und Skripte werden nur im Ordner gezeigt" />
                                 <Button Classes="compact" Content="Im Ordner zeigen" Command="{Binding RevealSelectedCommand}" />
                                 <Button Classes="compact" Content="Ziel zeigen" Command="{Binding RevealTargetCommand}" />
                             </WrapPanel>

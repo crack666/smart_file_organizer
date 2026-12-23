@@ -279,10 +279,16 @@ public class FileRepository : IFileRepository
     {
         await using var conn = _db.CreateConnection();
         await conn.OpenAsync(ct);
-        var nodes = await conn.QueryAsync<FileNode>(new CommandDefinition(
+        var nodes = (await conn.QueryAsync<FileNode>(new CommandDefinition(
             "SELECT * FROM file_nodes WHERE job_id = @jobId AND file_type = @type ORDER BY id",
-            new { jobId, type }, cancellationToken: ct));
-        return nodes.AsList();
+            new { jobId, type }, cancellationToken: ct))).AsList();
+        // With the result: its markers count like those of the rules (SensitiveOutputGuard.GetMarkers).
+        var classifications = (await conn.QueryAsync<ClassificationRepository.Row>(new CommandDefinition(
+            ClassificationRepository.SelectSql + " WHERE file_node_id IN (SELECT id FROM file_nodes WHERE job_id = @jobId AND file_type = @type)",
+            new { jobId, type }, cancellationToken: ct))).Select(r => r.Finish()).ToDictionary(c => c.FileNodeId);
+        foreach (var node in nodes)
+            if (classifications.TryGetValue(node.Id, out var cls)) node.Classification = cls;
+        return nodes;
     }
 
     public async Task UpdateSensitiveAsync(IReadOnlyList<FileNode> nodes, CancellationToken ct = default)

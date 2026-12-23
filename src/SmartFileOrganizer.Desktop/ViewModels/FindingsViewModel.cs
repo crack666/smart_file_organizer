@@ -697,7 +697,10 @@ public partial class FindingsViewModel : ViewModelBase
 
     /// <summary>A file of the list or the strip in its standard program.</summary>
     [RelayCommand]
-    private void OpenFile(string path) => _shell.Open(path);
+    private void OpenFile(string path)
+    {
+        if (!_shell.Open(path)) StatusText = PlanViewModel.NotOpenedText(path);
+    }
 
     private void ShowDetailTexts(object? row)
     {

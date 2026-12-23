@@ -116,7 +116,7 @@ public class FileContentExtractor
                 _ => new FileContent
                 {
                     Kind = kind,
-                    Message = $"Keine Vorschau für {FormatName(ext, format)}. „Öffnen“ zeigt die Datei im Standardprogramm."
+                    Message = $"Keine Vorschau für {FormatName(ext, format)}. „Öffnen“ zeigt die Datei im Standardprogramm, was ein Programm sein könnte nur im Ordner."
                 }
             };
         }

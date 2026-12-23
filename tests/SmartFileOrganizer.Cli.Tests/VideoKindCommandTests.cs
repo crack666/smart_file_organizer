@@ -222,6 +222,35 @@ public class VideoKindCommandTests : IDisposable
         Assert.Contains("download program", Str(shown, "reason"));
     }
 
+    /// <summary>The refresh keeps to a marker of the model as to one of the rules: no title comes back, no evidence value is shown.</summary>
+    [Fact]
+    public async Task Refresh_OfAFileTheModelMarked_BringsNoFreeTextBack()
+    {
+        var job = await ScanAsync(_source);
+        await using (var conn = new SqliteConnection($"Data Source={_dbPath}"))
+        {
+            await conn.OpenAsync();
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = $"""
+                INSERT INTO ai_results (file_node_id, analyzed_at, sensitive_markers)
+                SELECT id, '2026-12-01T10:00:00Z', 'private_message' FROM file_nodes WHERE job_id = {job} AND name = '{Film}'
+                """;
+            Assert.Equal(1, await cmd.ExecuteNonQueryAsync());
+        }
+
+        var verbose = await OkAsync("facts", "refresh", job.ToString(), "--verbose");
+
+        var film = verbose.GetProperty("files").EnumerateArray().Single(f => Str(f, "relative_path")!.EndsWith(Film));
+        Assert.Equal("movie", Str(film, "kind"));
+        Assert.Null(Str(film, "reason"));
+        Assert.All(film.GetProperty("evidence").EnumerateArray(), e => Assert.Null(Str(e, "value")));
+        await using var check = new SqliteConnection($"Data Source={_dbPath}");
+        await check.OpenAsync();
+        await using var read = check.CreateCommand();
+        read.CommandText = $"SELECT COUNT(*) FROM file_facts f JOIN file_nodes n ON n.id = f.file_node_id WHERE n.name = '{Film}' AND f.fact = 'video_title'";
+        Assert.Equal(0L, await read.ExecuteScalarAsync());
+    }
+
     [Fact]
     public async Task Candidates_NameTheReasonsPerGroup()
     {
