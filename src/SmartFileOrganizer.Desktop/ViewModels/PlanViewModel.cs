@@ -955,7 +955,7 @@ public partial class PlanViewModel : ViewModelBase
     public async Task DryRunAsync()
     {
         if (SelectedPlan is not { } p || IsRunning) return;
-        var report = await _executor.ApplyAsync(p.Plan.Id, new PlanRunOptions([], Execute: false));
+        if (await TryDryRunAsync("Schritt 1", o => _executor.ApplyAsync(p.Plan.Id, o)) is not { } report) return;
         ShowReport("Trockenlauf · Schritt 1 (kopieren und prüfen)", report);
         StatusText = "Trockenlauf: nichts verändert.";
     }
@@ -965,7 +965,7 @@ public partial class PlanViewModel : ViewModelBase
     public async Task ApplyAsync()
     {
         if (SelectedPlan is not { } p || IsRunning) return;
-        var dry = await _executor.ApplyAsync(p.Plan.Id, new PlanRunOptions([], Execute: false));
+        if (await TryDryRunAsync("Schritt 1", o => _executor.ApplyAsync(p.Plan.Id, o)) is not { } dry) return;
         ShowReport("Trockenlauf · Schritt 1 (kopieren und prüfen)", dry);
         var run = dry.Items.Where(i => i.Outcome == "would_run").ToList();
         if (run.Count == 0)
@@ -1001,7 +1001,7 @@ public partial class PlanViewModel : ViewModelBase
     public async Task RemoveSourcesAsync()
     {
         if (SelectedPlan is not { } p || IsRunning) return;
-        var dry = await _executor.RemoveSourcesAsync(p.Plan.Id, new PlanRunOptions([], Execute: false));
+        if (await TryDryRunAsync("Schritt 2", o => _executor.RemoveSourcesAsync(p.Plan.Id, o)) is not { } dry) return;
         ShowReport("Trockenlauf · Schritt 2 (Originale in den Papierkorb)", dry);
         var run = dry.Items.Where(i => i.Outcome == "would_run").ToList();
         if (run.Count == 0)
@@ -1028,7 +1028,7 @@ public partial class PlanViewModel : ViewModelBase
     public async Task UndoAsync()
     {
         if (SelectedPlan is not { } p || IsRunning) return;
-        var dry = await _executor.UndoAsync(p.Plan.Id, new PlanRunOptions([], Execute: false));
+        if (await TryDryRunAsync("Zurücknehmen", o => _executor.UndoAsync(p.Plan.Id, o)) is not { } dry) return;
         ShowReport("Trockenlauf · Zurücknehmen", dry);
         var run = dry.Items.Where(i => i.Outcome == "would_run").ToList();
         if (run.Count == 0)
@@ -1055,7 +1055,7 @@ public partial class PlanViewModel : ViewModelBase
     {
         if (SelectedPlan is not { } p || IsRunning) return;
         var held = await _executor.GetHeldAsync(p.Plan.Id);
-        var dry = await _executor.PurgeAsync(p.Plan.Id, new PlanRunOptions([], Execute: false));
+        if (await TryDryRunAsync("Papierkorb leeren", o => _executor.PurgeAsync(p.Plan.Id, o)) is not { } dry) return;
         ShowReport("Trockenlauf · Papierkorb leeren", dry);
         var run = dry.Items.Where(i => i.Outcome == "would_run").ToList();
         if (run.Count == 0)
@@ -1067,6 +1067,27 @@ public partial class PlanViewModel : ViewModelBase
         if (!await ConfirmAsync("Papierkorb leeren? Endgültig löschen", lines, "Endgültig löschen", isDanger: true)) return;
         await RunAsync("Papierkorb leeren", run.Count, (o, ct) => _executor.PurgeAsync(p.Plan.Id, o, ct));
     }
+
+    /// <summary>A dry run; null, with the reason in the status line, when it cannot run (a drive or share that is not connected).</summary>
+    private async Task<PlanRunReport?> TryDryRunAsync(string title, Func<PlanRunOptions, Task<PlanRunReport>> run)
+    {
+        try
+        {
+            return await run(new PlanRunOptions([], Execute: false));
+        }
+        catch (Exception ex) when (ex is PlanException or JobReadException)
+        {
+            StatusText = $"{title}: {Explain(ex)}";
+            return null;
+        }
+    }
+
+    /// <summary>A failure for the status line; the executor speaks English.</summary>
+    private static string Explain(Exception ex) => ex is PlanException { Failure: PlanFailure.RootUnreachable } away
+        ? "Quelle oder Bibliothek ist nicht erreichbar (Freigabe nicht verbunden, Laufwerk nicht angesteckt?). "
+          + (away.Report is null ? "Nichts wurde verändert. " : $"Angehalten nach {away.Report.Items.Count} Aktionen, der nächste Lauf macht dort weiter. ")
+          + ex.Message
+        : ex.Message;
 
     /// <summary>What lies in the bin of the plan now, for the line beside "Papierkorb leeren".</summary>
     [ObservableProperty] private string _binHeldText = string.Empty;
@@ -1140,7 +1161,8 @@ public partial class PlanViewModel : ViewModelBase
         }
         catch (Exception ex) when (ex is PlanException or JobReadException or IOException)
         {
-            StatusText = $"{title}: {ex.Message}";
+            if (ex is PlanException { Report: { } stopped }) ShowReport(title, stopped);
+            StatusText = $"{title}: {Explain(ex)}";
         }
         finally
         {

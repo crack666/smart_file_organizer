@@ -505,6 +505,12 @@ is none by intent; it is the only call that removes a discarded file for good, a
 hold folder lies on the drive of the source, so a discard frees no room until the purge; the run report (`held`) and
 `sfo plan summary` (`hold`) say how much the purge would free.
 
+**Roots.** `PlanExecutor.Roots.cs` (since 23.12.2026, https://github.com/crack666/smart_file_organizer/issues/148) reads
+the root of the source and of every library the run touches (`ILibraryRootProbe`) before an open step is settled and
+before the first action, and again wherever an action would be passed over or fail for the file system. A root that is
+away throws `PlanFailure.RootUnreachable` (`root_unreachable`): no action is judged by files that are only out of reach,
+a step begun stays `started` for the next run, and a stop in the middle carries the report of what was done.
+
 **Run, per action, in id order.** Every run loads the plan, the journal and the job's switch `keep_source`, and runs
 `PlanChecks.CheckAll` again with existence at the target left out (what lies there is judged by content instead).
 

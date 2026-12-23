@@ -645,6 +645,35 @@ public class PlanViewModelTests : IDisposable
 
     // ── helpers ─────────────────────────────────────────────────────────
 
+
+    [Fact]
+    public async Task ALibraryThatIsNotConnected_IsNamed_BeforeAnythingIsAskedOrChanged()
+    {
+        await _bed.CreatePlanAsync();
+        var vm = await _bed.OpenPlanAsync();
+        var states = vm.AllActions.Select(r => r.Action.State).ToList();
+        Directory.Move(_bed.Library, _bed.Library + ".away");
+        try
+        {
+            // The dry run of every step says so in the status line instead of listing the files as missing (#148).
+            foreach (var command in new[] { vm.DryRunCommand, vm.ApplyCommand })
+            {
+                vm.StatusText = string.Empty;
+                await command.ExecuteAsync(null);
+                Assert.Contains("nicht erreichbar", vm.StatusText);
+                Assert.Null(vm.Confirmation);
+                Assert.Null(vm.LastReport);
+            }
+        }
+        finally
+        {
+            Directory.Move(_bed.Library + ".away", _bed.Library);
+        }
+        await vm.DryRunCommand.ExecuteAsync(null);
+        Assert.NotNull(vm.LastReport);
+        Assert.Equal(states, vm.AllActions.Select(r => r.Action.State));
+    }
+
     private static PlanActionRowViewModel Row(PlanViewModel vm, string name) =>
         vm.AllActions.Single(r => Path.GetFileName(r.Action.SourcePath) == name);
 

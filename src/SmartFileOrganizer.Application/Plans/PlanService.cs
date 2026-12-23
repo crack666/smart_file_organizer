@@ -1,4 +1,5 @@
 using SmartFileOrganizer.Application.Findings;
+using SmartFileOrganizer.Application.Library;
 using SmartFileOrganizer.Application.Services;
 using SmartFileOrganizer.Domain.Enums;
 using SmartFileOrganizer.Domain.Interfaces;
@@ -22,13 +23,20 @@ public enum PlanFailure
     LibraryInvalid,
 
     /// <summary>A change was refused by the checks; nothing was changed.</summary>
-    ChangeRefused
+    ChangeRefused,
+
+    /// <summary>The root of the source or of a library cannot be read, before a run or in the middle of it.</summary>
+    RootUnreachable
 }
 
-public sealed class PlanException(PlanFailure failure, string message, IReadOnlyList<RefusedChange>? refused = null) : Exception(message)
+public sealed class PlanException(PlanFailure failure, string message, IReadOnlyList<RefusedChange>? refused = null, PlanRunReport? report = null)
+    : Exception(message)
 {
     public PlanFailure Failure { get; } = failure;
     public IReadOnlyList<RefusedChange> Refused { get; } = refused ?? [];
+
+    /// <summary>What a run had done when it stopped (<see cref="PlanFailure.RootUnreachable"/> in the middle of it); else null.</summary>
+    public PlanRunReport? Report { get; } = report;
 }
 
 /// <summary>A change refused by the checks, with the problems it would have.</summary>
@@ -66,7 +74,14 @@ public sealed record PlanActionStatus(PlanAction Action, IReadOnlyList<PlanProbl
 public sealed record PlanState(Plan Plan, ScanJob Job, IReadOnlyList<ScanJob> Libraries, IReadOnlyList<PlanActionStatus> Actions);
 
 /// <summary>What a confirmation or rejection did.</summary>
-public sealed record PlanDecisionResult(PlanState State, IReadOnlyList<long> Changed, IReadOnlyList<SkippedAction> Skipped);
+/// <param name="Unreachable">Confirmation only: roots of the source and of the libraries of the selected actions that cannot be
+/// read now. The confirmation is stored all the same (it touches no file), but whether something lies at a target there
+/// could not be checked, and no run starts before they are back.</param>
+public sealed record PlanDecisionResult(PlanState State, IReadOnlyList<long> Changed, IReadOnlyList<SkippedAction> Skipped,
+    IReadOnlyList<UnreadableRoot>? Unreachable = null);
+
+/// <summary>The root of a source or library that cannot be read now, and what is wrong in one sentence.</summary>
+public sealed record UnreadableRoot(ScanJob Job, string Problem);
 
 /// <summary>An action a confirmation passed over, and why: a <see cref="PlanProblem"/> code, <c>single_decision</c> or its state.</summary>
 public sealed record SkippedAction(long ActionId, IReadOnlyList<string> Reasons);
@@ -87,6 +102,7 @@ public sealed partial class PlanService
     private readonly PlanOptions _options;
     private readonly IProtectedPlaces _protected;
     private readonly TimeProvider _time;
+    private readonly ILibraryRootProbe _roots;
 
     public PlanService(
         IScanJobRepository jobs,
@@ -97,7 +113,8 @@ public sealed partial class PlanService
         FindingService findings,
         PlanOptions options,
         IProtectedPlaces protectedPlaces,
-        TimeProvider? time = null)
+        TimeProvider? time = null,
+        ILibraryRootProbe? roots = null)
     {
         _jobs = jobs;
         _read = read;
@@ -108,6 +125,7 @@ public sealed partial class PlanService
         _options = options;
         _protected = protectedPlaces;
         _time = time ?? TimeProvider.System;
+        _roots = roots ?? FileSystemLibraryRootProbe.Instance;
     }
 
     // ------------------------------------------------------------------ create
@@ -352,7 +370,10 @@ public sealed partial class PlanService
         }
 
         await _plans.UpdateActionsAsync(changed, ct);
-        return new PlanDecisionResult(Status(plan, job, libraries, actions, ctx), changed.Select(a => a.Id).ToList(), skipped);
+        var unreachable = approve && selected.Count > 0
+            ? UnreadableRoots(job, libraries, selected.Where(a => a.Kind != PlanActionKind.Discard).Select(a => a.TargetPath).OfType<string>())
+            : [];
+        return new PlanDecisionResult(Status(plan, job, libraries, actions, ctx), changed.Select(a => a.Id).ToList(), skipped, unreachable);
     }
 
     /// <summary>
@@ -508,6 +529,24 @@ public sealed partial class PlanService
     }
 
     // ------------------------------------------------------------------ helpers
+
+    /// <summary>
+    /// Of the root of the source and the roots of the libraries that hold one of <paramref name="targets"/>, those that
+    /// cannot be read now (https://github.com/crack666/smart_file_organizer/issues/148).
+    /// </summary>
+    internal IReadOnlyList<UnreadableRoot> UnreadableRoots(ScanJob job, IReadOnlyList<ScanJob> libraries, IEnumerable<string> targets)
+    {
+        var paths = targets.ToList();
+        return libraries.Where(l => paths.Any(p => PlanChecks.IsAtOrBelow(p, l.RootPath))).Prepend(job)
+            .Select(j => (Job: j, Problem: _roots.Problem(j.RootPath)))
+            .Where(x => x.Problem is not null)
+            .Select(x => new UnreadableRoot(x.Job, x.Problem!))
+            .ToList();
+    }
+
+    /// <summary>The unreadable roots for a message: role, job, folder and what is wrong.</summary>
+    public static string Describe(IEnumerable<UnreadableRoot> roots) => string.Join("; ", roots.Select(r =>
+        $"{(r.Job.Role == ScanRole.Library ? "library" : "source")} {r.Job.Id} ({r.Job.RootPath}): {r.Problem}"));
 
     /// <summary>The plan, its job, libraries and actions, and the context of the checks as they stand now.</summary>
     internal Task<(Plan Plan, ScanJob Job, IReadOnlyList<ScanJob> Libraries, IReadOnlyList<PlanAction> Actions, PlanCheckContext Ctx)> LoadForRunAsync(
