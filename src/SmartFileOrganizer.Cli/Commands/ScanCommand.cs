@@ -163,7 +163,7 @@ public static class ScanCommand
                     JobStatus.Failed => CommandOutcome.Fail(ExitCodes.Failure, ErrorCodes.ScanFailed,
                         $"Scan of job {jobId} failed: {job.LastError}", result, () => result.Job.ToLine()),
                     _ => CommandOutcome.Fail(ExitCodes.Failure, ErrorCodes.ScanFailed,
-                        $"Scan of job {jobId} ended as {job.Status}.", result, () => result.Job.ToLine())
+                        $"Scan of job {jobId} ended as {job.Status}" + (job.LastError is { } why ? $": {why}" : "."), result, () => result.Job.ToLine())
                 };
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)

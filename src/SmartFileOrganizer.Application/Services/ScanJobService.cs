@@ -68,7 +68,9 @@ public class ScanJobService
     {
         var job = new ScanJob
         {
-            RootPath = rootPath,
+            // One spelling per folder: the parent paths of the tree never end with a separator, so a root stored as it was
+            // typed (D:\Alt\) was the parent of nothing and looked empty. A drive root (D:\) keeps its separator.
+            RootPath = Path.TrimEndingDirectorySeparator(rootPath),
             Role = role,
             Status = JobStatus.Created,
             CreatedAt = DateTime.UtcNow,
@@ -142,6 +144,11 @@ public class ScanJobService
                 await _jobRepo.UpdateAsync(job);
                 JobStateChanged?.Invoke(this, job);
             }
+            catch (ScanRootUnreachableException ex)
+            {
+                await PauseUnreachableAsync(job, ex);
+                JobStateChanged?.Invoke(this, job);
+            }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Scan job {JobId} failed.", jobId);
@@ -206,6 +213,11 @@ public class ScanJobService
             _logger.LogInformation("Scan job {JobId} paused.", jobId);
             throw;
         }
+        catch (ScanRootUnreachableException ex)
+        {
+            await PauseUnreachableAsync(job, ex);
+            return job;
+        }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "Scan job {JobId} failed.", jobId);
@@ -214,6 +226,15 @@ public class ScanJobService
             await _jobRepo.UpdateAsync(job, CancellationToken.None);
             return job;
         }
+    }
+
+    /// <summary>The job stays paused, so it can go on when the drive is back; the reason is returned, not stored.</summary>
+    private async Task PauseUnreachableAsync(ScanJob job, ScanRootUnreachableException ex)
+    {
+        _logger.LogWarning("Scan job {JobId} not resumed: {Message}", job.Id, ex.Message);
+        job.Status = JobStatus.Paused;
+        await _jobRepo.UpdateAsync(job, CancellationToken.None);
+        job.LastError = ex.Message;
     }
 
     /// <summary>
