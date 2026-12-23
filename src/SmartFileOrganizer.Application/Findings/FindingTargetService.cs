@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging;
 using SmartFileOrganizer.Application.Library;
 using SmartFileOrganizer.Application.Plans;
 using SmartFileOrganizer.Application.Services;
+using SmartFileOrganizer.Application.Sensitivity;
 using SmartFileOrganizer.Domain.Enums;
 using SmartFileOrganizer.Domain.Interfaces;
 using SmartFileOrganizer.Domain.Models;
@@ -247,7 +248,7 @@ public sealed class FindingTargetService
             known[n.Id] = facts;
         }
         var candidates = nodes
-            .Where(n => n.SensitiveMarkers == SensitiveMarker.None && n.FileType is FileType.Image or FileType.Document)
+            .Where(n => !SensitiveOutputGuard.IsSensitive(n) && n.FileType is FileType.Image or FileType.Document)
             .ToList();
         var stored = false;
         foreach (var file in SampleFolderDescriptionSource.Spread(candidates, DescribeSampleSize))
@@ -260,6 +261,8 @@ public sealed class FindingTargetService
                 _logger.LogInformation("Target match: {Path} not described ({Error})", file.RelativePath, answer.Error);
                 continue;
             }
+            // Marked only now, by an entry of an archive or by the model: its content is not described, as in sfo analyze.
+            if ((input.ContentMarkers | answer.SensitiveMarkers) != SensitiveMarker.None) continue;
             var described = answer.DescribedFacts.Where(f => f.Key.IsDescription() && !string.IsNullOrWhiteSpace(f.Value)).ToList();
             if (described.Count == 0) continue;
             var keep = known.GetValueOrDefault(file.Id) ?? [];

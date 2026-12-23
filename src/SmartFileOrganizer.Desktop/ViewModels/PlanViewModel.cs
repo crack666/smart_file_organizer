@@ -845,8 +845,8 @@ public partial class PlanViewModel : ViewModelBase
             return;
         }
 
-        var shows = _sensitive.ShowsContent(file.SensitiveMarkers);
-        var markers = SensitiveMarkerNames.ToTokens(file.SensitiveMarkers);
+        var shows = _sensitive.ShowsContent(SensitiveOutputGuard.GetMarkers(file));
+        var markers = SensitiveMarkerNames.ToTokens(SensitiveOutputGuard.GetMarkers(file));
         DetailMarker = markers.Count > 0 ? "Merkmal: " + string.Join(", ", markers) : string.Empty;
         DetailDescription = file.Classification is { } c
             ? $"{c.Category}" + (shows && !string.IsNullOrWhiteSpace(c.Summary) ? " · " + c.Summary : string.Empty)
@@ -883,10 +883,10 @@ public partial class PlanViewModel : ViewModelBase
         DetailFacts = $"Ordner · {PlanDisplay.Files(a.Files)} · {PlanDisplay.Size(a.Bytes)}" + Environment.NewLine
                       + string.Join(Environment.NewLine, files.Take(12).Select(f => "  " + f.Name))
                       + (files.Count > 12 ? $"{Environment.NewLine}  … und {files.Count - 12} weitere" : string.Empty);
-        if (files.Any(f => f.SensitiveMarkers != SensitiveMarker.None))
+        if (files.Any(SensitiveOutputGuard.IsSensitive))
             DetailMarker = "Merkmal: enthält markierte Dateien";
-        var first = files.FirstOrDefault(f => f.FileType == FileType.Image && _sensitive.ShowsContent(f.SensitiveMarkers))
-                    ?? files.FirstOrDefault(f => _sensitive.ShowsContent(f.SensitiveMarkers));
+        var first = files.FirstOrDefault(f => f.FileType == FileType.Image && _sensitive.ShowsContent(SensitiveOutputGuard.GetMarkers(f)))
+                    ?? files.FirstOrDefault(f => _sensitive.ShowsContent(SensitiveOutputGuard.GetMarkers(f)));
         if (first is null)
         {
             SetPreview(null, string.Empty, "Keine Vorschau für diesen Ordner.");

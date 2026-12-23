@@ -103,6 +103,9 @@ public partial class FindingTargetsCommandTests : IDisposable
     {
         public ConcurrentBag<string> Described { get; } = [];
 
+        /// <summary>The marker the model gives a file it is asked about.</summary>
+        public Func<string, SensitiveMarker> Marks { get; init; } = _ => SensitiveMarker.None;
+
         public Task<FileClassification> ClassifyAsync(OllamaClassificationInput input, CancellationToken ct = default)
         {
             Described.Add(input.File.RelativePath.Replace('\\', '/'));
@@ -113,6 +116,7 @@ public partial class FindingTargetsCommandTests : IDisposable
                 ModelUsed = "scripted",
                 AnalyzedAt = DateTime.UtcNow,
                 IsAiResult = true,
+                SensitiveMarkers = Marks(input.File.RelativePath.Replace('\\', '/')),
                 DescribedFacts = LibraryFacts(input.File.RelativePath.Replace('\\', '/')).ToList()
             });
         }
@@ -164,9 +168,10 @@ public partial class FindingTargetsCommandTests : IDisposable
         private static partial Regex OccasionRegex();
     }
 
-    private (Action<IServiceCollection> Configure, DescribingOllama Model, JudgingAdvisor Judge) WithModel()
+    private (Action<IServiceCollection> Configure, DescribingOllama Model, JudgingAdvisor Judge) WithModel(
+        Func<string, SensitiveMarker>? marks = null)
     {
-        var model = new DescribingOllama();
+        var model = new DescribingOllama { Marks = marks ?? (_ => SensitiveMarker.None) };
         var judge = new JudgingAdvisor();
         return (services =>
         {
@@ -601,6 +606,42 @@ public partial class FindingTargetsCommandTests : IDisposable
         Assert.Equal(asked, model.Described.Count);
         Assert.Equal(questions, judge.Requests.Count);
         Assert.Equal("Fotos/Skifahrt 2015", Str(second.GetProperty("items").EnumerateArray().Single(i => Str(i, "kind") == "not_backed_up"), "relative_path"));
+    }
+
+    /// <summary>
+    /// A marker of the model counts in the match like one of the rules: a library file the model marked is never sampled,
+    /// and what the model says about a file it marks in the same answer is not kept.
+    /// </summary>
+    [Fact]
+    public async Task FilesTheModelMarks_AreNotSampled_AndNotDescribed()
+    {
+        var library = (await OkAsync("scan", _library, "--role", "library", "--structure-only")).GetProperty("job").GetProperty("id").GetInt64();
+        var source = (await OkAsync("scan", _source, "--role", "source")).GetProperty("job").GetProperty("id").GetInt64();
+        await OkAsync("compare", source.ToString(), "--against", library.ToString());
+        await OkAsync("bundles", "build", source.ToString());
+        const string known = "Fotos/Skifahrt 2015/IMG_20150207_100000.jpg";
+        const string found = "Neuer Ordner/IMG_20150208_090000.jpg";
+        var db = new DatabaseContext(_dbPath, NullLogger<DatabaseContext>.Instance);
+        await using var conn = db.CreateConnection();
+        await conn.OpenAsync();
+        await conn.ExecuteAsync("""
+            INSERT INTO ai_results (file_node_id, analyzed_at, sensitive_markers)
+            SELECT id, '2026-12-01T10:00:00Z', 'identity' FROM file_nodes WHERE job_id = @library AND replace(relative_path, '\', '/') = @known
+            """, new { library, known });
+        var (configure, model, _) = WithModel(p => p is found or "Fotos/Skifahrt 2015/IMG_20150207_120000.jpg" ? SensitiveMarker.Identity : SensitiveMarker.None);
+
+        await OkAsync(configure, "findings", "targets", source.ToString(), "--local-model");
+
+        Assert.Contains(found, model.Described);
+        Assert.Contains(model.Described, p => p.StartsWith("Fotos/Skifahrt 2015/", StringComparison.Ordinal));
+        Assert.DoesNotContain(known, model.Described);
+        Assert.Equal(0, await conn.ExecuteScalarAsync<long>("""
+            SELECT COUNT(*) FROM file_facts f JOIN file_nodes n ON n.id = f.file_node_id
+            WHERE n.job_id = @source AND replace(n.relative_path, '\', '/') = @found
+            """, new { source, found }));
+        // Of the five photos of the folder one was marked before and one in the answer: at most three speak for it.
+        Assert.InRange(await conn.ExecuteScalarAsync<long>(
+            "SELECT described FROM folder_descriptions WHERE job_id = @library AND relative_path LIKE '%Skifahrt%'", new { library }), 1, 3);
     }
 
     /// <summary>Loose photos and a library of papers only: no folder, and no new folder either, on purpose (Issue 85).</summary>

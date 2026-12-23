@@ -348,6 +348,16 @@ public class PlanViewModelTests : IDisposable
         Assert.Contains("credentials", vm.DetailMarker);
         Assert.DoesNotContain("dummy-not-real", vm.DetailFacts + vm.DetailDescription + vm.TextPreview);
 
+        // Access data the model found counts like access data a rule found.
+        await _bed.SqlAsync("""
+            UPDATE ai_results SET sensitive_markers = 'credentials'
+             WHERE file_node_id = (SELECT id FROM file_nodes WHERE name = 'Einkaufsliste.txt');
+            """);
+        vm.SelectedRow = Row(vm, "Einkaufsliste.txt");
+        await Waiting.UntilWithoutUi(() => vm.HasPreviewMessage && vm.DetailTitle == "Einkaufsliste.txt" || vm.HasTextPreview);
+        Assert.False(vm.HasTextPreview);
+        Assert.Contains("credentials", vm.DetailMarker);
+
         // A folder action shows its files.
         vm.SelectedRow = vm.AllActions.Single(r => r.Action.SourceKind == PlanSourceKind.Folder);
         await Waiting.UntilWithoutUi(() => vm.DetailFacts.Contains("IMG_20210703_100000.jpg"));

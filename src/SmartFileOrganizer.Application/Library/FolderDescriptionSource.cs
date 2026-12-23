@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using SmartFileOrganizer.Application.Bundles;
+using SmartFileOrganizer.Application.Sensitivity;
 using SmartFileOrganizer.Domain.Enums;
 using SmartFileOrganizer.Domain.Interfaces;
 using SmartFileOrganizer.Domain.Models;
@@ -85,7 +86,7 @@ public sealed class SampleFolderDescriptionSource : IFolderDescriptionSource
                            JobId = library.Id, Directory = full, Recursive = true, DirectoryPrefix = prefix, FileTypes = types
                        }, ct))
         {
-            if (row.File.SensitiveMarkers == SensitiveMarker.None)
+            if (!SensitiveOutputGuard.IsSensitive(row.File))
                 files.Add(row.File);
         }
         var sample = Spread(files, request.SampleSize);
@@ -113,7 +114,10 @@ public sealed class SampleFolderDescriptionSource : IFolderDescriptionSource
                 continue;
             }
             model ??= answer.ModelUsed;
-            described.Add(answer.DescribedFacts.Where(f => f.Key.IsDescription()).ToList());
+            // A file the model marks in this very answer says nothing about the folder either.
+            described.Add((input.ContentMarkers | answer.SensitiveMarkers) == SensitiveMarker.None
+                ? answer.DescribedFacts.Where(f => f.Key.IsDescription()).ToList()
+                : []);
         }
 
         var description = ContentDescription.From(described);
