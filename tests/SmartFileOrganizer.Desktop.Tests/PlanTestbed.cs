@@ -315,6 +315,11 @@ public sealed class RecordingShell : IShellLauncher
 {
     public List<string> Opened { get; } = [];
     public List<string> Revealed { get; } = [];
-    public void Open(string path) => Opened.Add(path);
+    public bool Open(string path)
+    {
+        if (!ShellLauncher.IsSafeToOpen(path)) { Revealed.Add(path); return false; }
+        Opened.Add(path);
+        return true;
+    }
     public void Reveal(string path) => Revealed.Add(path);
 }

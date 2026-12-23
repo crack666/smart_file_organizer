@@ -750,8 +750,13 @@ public partial class PlanViewModel : ViewModelBase
     [RelayCommand]
     private void OpenSelected()
     {
-        if (SelectedAction is { } r) _shell.Open(r.Action.SourcePath);
+        if (SelectedAction is { } r && !_shell.Open(r.Action.SourcePath)) StatusText = NotOpenedText(r.Action.SourcePath);
     }
+
+    /// <summary>What the status line says when "Öffnen" only showed the file in its folder.</summary>
+    internal static string NotOpenedText(string path) => File.Exists(path)
+        ? $"„{Path.GetFileName(path)}“ wird nicht geöffnet: Die Datei könnte ein Programm sein. Sie ist im Ordner markiert."
+        : $"„{Path.GetFileName(path)}“ ist nicht mehr da.";
 
     /// <summary>
     /// "Abspielen" beside the preview of a video or sound file: the default program plays it. There is no player in the
@@ -761,7 +766,7 @@ public partial class PlanViewModel : ViewModelBase
     [RelayCommand]
     private void PlaySelected()
     {
-        if (CanPlay && SelectedAction is { } r) _shell.Open(r.Action.SourcePath);
+        if (CanPlay) OpenSelected();
     }
 
     [RelayCommand]

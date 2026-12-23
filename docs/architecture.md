@@ -129,7 +129,12 @@ Until then the scan type of the extension and a short list decided, so `.jfif` (
 | `.gz` `.tgz` `.bz2` `.xz` | hint: the contents exist only after unpacking | – |
 | video | filmstrip of up to 9 pictures with time marks, kind and origin from the facts, "Abspielen" | `ffmpeg` on the PATH for the pictures; without it a hint and "Abspielen" |
 | audio | duration and tags from the facts, "Abspielen" | the default program |
-| anything else | hint "Keine Vorschau für …" and "Öffnen" | the default program |
+| anything else | hint "Keine Vorschau für …" and "Öffnen" | the default program for content, the folder for the rest (below) |
+
+"Öffnen", a double click and "Abspielen" start a program only for a fixed list of content formats
+(`ShellLauncher.IsSafeToOpen`, since 23.12.2026): pictures, films, sound, documents, plain data, archives. Everything
+else (programs, scripts, links, web pages, disk images, unknown formats) is only marked in its folder, and the status
+line says so; the files come from old media. Until then every file went to the shell, which starts a program.
 
 A file with an access-data marker shows no preview and no excerpt at all (the rule of `Sensitive:Disclosure`).
 

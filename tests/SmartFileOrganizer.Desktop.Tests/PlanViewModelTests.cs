@@ -353,6 +353,21 @@ public class PlanViewModelTests : IDisposable
         await Waiting.UntilWithoutUi(() => vm.DetailFacts.Contains("IMG_20210703_100000.jpg"));
     }
 
+    /// <summary>"Öffnen" on something that could run shows it in its folder and says why it was not opened.</summary>
+    [Fact]
+    public async Task Open_OnAProgram_ShowsItInItsFolder_AndSaysWhy()
+    {
+        await _bed.CreatePlanAsync();
+        await _bed.SqlAsync("UPDATE plan_actions SET source_path = replace(source_path, 'Einkaufsliste.txt', 'Einkaufsliste.txt.exe')");
+        File.WriteAllText(Path.Combine(_bed.Tree, "Downloads", "Einkaufsliste.txt.exe"), "invented test content, no program");
+        var vm = await _bed.OpenPlanAsync();
+        vm.SelectedRow = Row(vm, "Einkaufsliste.txt.exe");
+        vm.OpenSelectedCommand.Execute(null);
+        Assert.Empty(_bed.Shell.Opened);
+        Assert.Single(_bed.Shell.Revealed);
+        Assert.Contains("wird nicht geöffnet", vm.StatusText);
+    }
+
     [Fact]
     public void MediaLine_GivesTheKeyFactsOfVideoAndAudio_InOneLine()
     {
