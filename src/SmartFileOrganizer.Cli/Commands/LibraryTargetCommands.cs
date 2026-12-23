@@ -308,7 +308,7 @@ public static class LibraryTargetCommands
 
             return show.Advice.Status == AdviceStatus.Unavailable
                 ? CommandOutcome.Fail(ExitCodes.OllamaUnavailable, ErrorCodes.OllamaUnavailable,
-                    "Ollama is not reachable; the map of the rules is in the result. Use --no-model for the rules alone.",
+                    "The model server is not reachable; the map of the rules is in the result. Use --no-model for the rules alone.",
                     result, () => RenderShow(result))
                 : CommandOutcome.Success(result, () => RenderShow(result));
         });
@@ -394,7 +394,7 @@ public static class LibraryTargetCommands
             if (answer.Message is { } message)
                 ctx.Note(message);
             if (answer.Advice.Status == AdviceStatus.Unavailable)
-                ctx.Note("Ollama is not reachable; the new folder keeps the name of the rules.");
+                ctx.Note("The model server is not reachable; the new folder keeps the name of the rules.");
             else if (answer.Advice.Status == AdviceStatus.Failed)
                 ctx.Note($"The model gave no usable name ({answer.Advice.Error}); the new folder keeps the name of the rules.");
 

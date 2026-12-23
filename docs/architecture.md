@@ -40,7 +40,7 @@ Everything except views, view models and bitmap conversion must run without Aval
 
 ## Composition (Hosting)
 
-`services.AddSmartFileOrganizerCore(configure?)` registers configuration, repositories, scanning, the Ollama client, evidence extraction, `OllamaSettingsService` and all application services. After building the provider, call `provider.InitializeSmartFileOrganizerDatabaseAsync()` (creates the file if needed and applies pending migrations).
+`services.AddSmartFileOrganizerCore(configure?)` registers configuration, repositories, scanning, the model client, evidence extraction, `OllamaSettingsService` and all application services. After building the provider, call `provider.InitializeSmartFileOrganizerDatabaseAsync()` (creates the file if needed and applies pending migrations).
 
 The caller adds its own logging providers. To substitute a service (for example a fake `IOllamaService` in tests), register it after `AddSmartFileOrganizerCore`.
 
@@ -902,8 +902,12 @@ updated or runs out of memory must not leave a run with hundreds of stored error
 "the server is gone" apart from "this item fails"; neither knows Ollama, so a second provider
 (https://github.com/crack666/smart_file_organizer/issues/53) uses them unchanged.
 
-The second provider is selected with `Model.Provider` or `--provider`: `ollama` (the default,
-`/api/chat` and `/api/tags`) or `openai_compatible` (`/v1/chat/completions` and `/v1/models`).
+The provider is selected with `Model.Provider` or `--provider`: `openai_compatible` (`/v1/chat/completions` and
+`/v1/models`; the default since 23.12.2026, https://github.com/crack666/smart_file_organizer/issues/145) or `ollama`
+(`/api/chat` and `/api/tags`; the default until then). The shipped `appsettings.json` names neither provider nor
+address nor model, so `ModelProviders.FromSettings` can tell older user settings, which hold an address or model under
+`Ollama` and no provider, from a fresh setup, and keeps them on Ollama. `OllamaOptions.BaseUrl` follows the provider
+until an address is named.
 Images go out as data URLs on the OpenAI path and as base64 on the Ollama path. A key comes from
 `Model.ApiKey` or the environment variable named by `Model.ApiKeyEnv` and is never written to a
 command's output. `Model.ExtraBody` and `Model.Metadata` are merged into each request.
@@ -1019,13 +1023,13 @@ string json = SensitiveOutputGuard.ToJson(record);   // or ToJson(records) for a
 - The match unit (folder, file or bundle) is built from `IJobReadRepository`, `IBundleRepository` and the latest comparison (`IContentComparisonRepository.GetLatestWithLibraryAsync`); its time follows `EventGrouper.TimeOf`.
 - `LibraryMatcher` scores existing folders and, when none fits, a new folder; it has no I/O and is tested on its own. The model is asked for folder purposes (task `map`), a new folder name (task `name`) and the content check (task `fit`, `IContentFitJudge`), through `ILibraryAdvisor` and the same `library_advice` cache. Folder descriptions come from an `IFolderDescriptionSource` (default `SampleFolderDescriptionSource`) and are stored in `folder_descriptions`.
 
-## Ollama configuration flow
+## Model configuration flow
 
-1. default settings come from `src/SmartFileOrganizer.Hosting/appsettings.json` (copied into every referencing app's output)
-2. user overrides are saved to the resolved settings file (see "File locations" above)
-3. `MainViewModel` can refresh the live model list from Ollama via `/api/tags`
-4. the selected model, base URL, and `keep_alive` are applied to subsequent requests
-5. a warm-up action can preload the selected model via an empty `/api/chat` request
+1. default settings come from `src/SmartFileOrganizer.Hosting/appsettings.json` (copied into every referencing app's output); provider, address and model name have their defaults in `ModelProviders` and `OllamaOptions`
+2. user overrides are saved to the resolved settings file (see "File locations" above): provider, address, model and parallel calls under `Model`, the rest under `Ollama`; other values in the file are kept
+3. `MainViewModel` can refresh the live model list from the server (`/v1/models` or `/api/tags`). A configured model that an OpenAI-compatible server does not list is not replaced by another one: the list may contain cloud models
+4. the selected model, base URL, and `keep_alive` (Ollama only) are applied to subsequent requests
+5. a warm-up action can preload the selected model (one short message, or an empty `/api/chat` request on Ollama)
 
 ## Key domain entities
 

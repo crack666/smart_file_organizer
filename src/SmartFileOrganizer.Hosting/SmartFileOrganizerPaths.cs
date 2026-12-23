@@ -10,16 +10,22 @@ public sealed class SmartFileOrganizerHostOptions
     public const string SettingsPathVariable = "SFO_SETTINGS";
 
     /// <summary>
-    /// Environment variable with the model server address to use when <c>settings.json</c> names none: it replaces
-    /// the shipped default (<c>Ollama:BaseUrl</c> of <c>appsettings.json</c>), never a user's setting. The test projects
-    /// set it to a dead address, so no test reaches a real model server by falling back to the default.
+    /// Environment variable with the model server address to use when <c>settings.json</c> names none, whichever provider
+    /// is in use; never replaces a user's setting. The test projects set it to a dead address, so no test reaches a real
+    /// model server by falling back to the default.
+    /// </summary>
+    public const string ModelUrlVariable = "SFO_MODEL_URL";
+
+    /// <summary>
+    /// Environment variable with the address of an Ollama server, as if <c>settings.json</c> named it under
+    /// <c>Ollama:BaseUrl</c>: without a named provider it also selects Ollama. An address in <c>settings.json</c> wins.
     /// </summary>
     public const string OllamaUrlVariable = "SFO_OLLAMA_URL";
 
     /// <summary>SQLite database file. Takes precedence over <c>SFO_DB</c>.</summary>
     public string? DatabasePath { get; set; }
 
-    /// <summary>User settings file (Ollama overrides). Takes precedence over <c>SFO_SETTINGS</c>.</summary>
+    /// <summary>User settings file. Takes precedence over <c>SFO_SETTINGS</c>.</summary>
     public string? SettingsPath { get; set; }
 
     /// <summary>Directory containing the shipped <c>appsettings.json</c> defaults.

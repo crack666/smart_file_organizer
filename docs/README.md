@@ -2,7 +2,7 @@
 
 > **AI-powered desktop app to tame your file chaos — locally, privately, offline.**
 
-A cross-platform desktop application built with **.NET 10 + Avalonia** that recursively scans drives, USB sticks, backup folders and home directories — and uses a **local AI model via [Ollama](https://ollama.com)** to understand, classify and summarize your files without ever sending data to the cloud.
+A cross-platform desktop application built with **.NET 10 + Avalonia** that recursively scans drives, USB sticks, backup folders and home directories — and uses a **local AI model behind an OpenAI-compatible server or [Ollama](https://ollama.com)** to understand, classify and summarize your files without ever sending data to the cloud.
 
 ---
 
@@ -24,7 +24,7 @@ _Status checked against the code on 12.11.2026; details and limits in
 | 🧾 Findings and bundles as start view: accept, change, reject, search, quick filters | ✅ Done (24.11.2026) |
 | 🔎 Reveal in Explorer (right-click folder) | ✅ Done (Windows only) |
 | ✏️ Manual review & category override | ✅ Done |
-| ⚙️ Configurable Ollama model, timeout, language | ✅ Done |
+| ⚙️ Configurable model server, model, timeout, language | ✅ Done |
 | 📦 Move/copy confirmed files to target folders | ✅ Done (CLI `sfo plan apply`, GUI plan view since 14.11.2026) |
 | 🧹 Trash candidate bulk actions | ✅ Done (GUI plan view: mark clutter for a selection, 14.11.2026) |
 
@@ -67,7 +67,7 @@ Phase 3 — Directory Summaries (bottom-up)
    ↳ Result stored in ai_directory_results (phase = 'summary')
 ```
 
-All AI inference runs **100% locally** through Ollama. No API keys, no data leaves your machine.
+All AI inference goes to the model server you configure, by default one on your own machine. With a locally served model no data leaves it; a proxy that forwards to a cloud does send file contents there.
 
 ---
 
@@ -78,7 +78,7 @@ All AI inference runs **100% locally** through Ollama. No API keys, no data leav
 | UI Framework | [Avalonia UI](https://avaloniaui.net) · .NET 10 |
 | MVVM | CommunityToolkit.Mvvm |
 | Database | SQLite via Dapper |
-| AI Backend | [Ollama](https://ollama.com) (`/api/chat`, default) or an OpenAI-compatible broker such as LiteLLM (`Model.Provider` = `openai_compatible`, see [cli.md](cli.md#model-connection)); checked 21.12.2026 in `ModelWire`, until then this row named Ollama only |
+| AI Backend | An OpenAI-compatible server such as LiteLLM or llama-server (default since 23.12.2026, [#145](https://github.com/crack666/smart_file_organizer/issues/145)) or [Ollama](https://ollama.com) (`/api/chat`, `Model.Provider` = `ollama`, the default until then); see [cli.md](cli.md#model-connection) |
 | Recommended Model | `qwen3.8:27b` (multimodal, `think=false`; best judgements of three models, measured 18.12.2026 in [messungen.md](messungen.md); `gemma4:26b` is about twice as fast) |
 | Architecture | Clean Architecture — Domain / Application / Infrastructure / Scanning, with Hosting (core without the GUI), Cli (`sfo`) and Desktop on top ([architecture.md](architecture.md)); checked 21.12.2026 against `SmartFileOrganizer.slnx`, until then this row left out Hosting and Cli |
 
@@ -89,11 +89,12 @@ All AI inference runs **100% locally** through Ollama. No API keys, no data leav
 ### Prerequisites
 
 - [.NET 10 SDK](https://dotnet.microsoft.com/download)
-- [Ollama](https://ollama.com) running locally on `http://localhost:11434`
-- A multimodal model pulled, e.g.:
-  ```bash
-  ollama pull qwen3.8:27b
-  ```
+- A model server with a multimodal model, either
+  - an OpenAI-compatible one (LiteLLM, llama-server, vLLM), expected on `http://localhost:4000`, or
+  - [Ollama](https://ollama.com) on `http://localhost:11434` with `"Model": { "Provider": "ollama" }` in the settings:
+    ```bash
+    ollama pull qwen3.8:27b
+    ```
 
 ### Run
 
@@ -111,14 +112,19 @@ Set `SFO_DB` to use a different database file; `settings.json` is then read from
 
 ```json
 {
+  "Model": {
+    "BaseUrl": "http://localhost:4000",
+    "Model": "qwen3.8:27b"
+  },
   "Ollama": {
-    "BaseUrl": "http://localhost:11434",
-    "Model": "qwen3.8:27b",
     "TimeoutSeconds": 180,
     "SummaryLanguage": "Deutsch"
   }
 }
 ```
+
+A key for the server goes into the environment variable `SFO_MODEL_API_KEY`. Settings with an address or model under
+`Ollama` and no provider still mean Ollama; all fields are in [cli.md](cli.md#model-connection).
 
 ---
 
@@ -128,7 +134,7 @@ Set `SFO_DB` to use a different database file; `settings.json` is then read from
 src/
 ├── SmartFileOrganizer.Domain          # Entities, enums, interfaces
 ├── SmartFileOrganizer.Application     # Use-case services, AI pipeline orchestration
-├── SmartFileOrganizer.Infrastructure  # SQLite persistence, Ollama HTTP client
+├── SmartFileOrganizer.Infrastructure  # SQLite persistence, model server HTTP client
 ├── SmartFileOrganizer.Scanning        # Scan engine, heuristics, FileType detection
 ├── SmartFileOrganizer.Hosting         # Composition root without GUI, default settings
 ├── SmartFileOrganizer.Desktop         # Avalonia UI, ViewModels, DI wiring

@@ -32,7 +32,7 @@ public sealed class GlobalOptions
 
     public Option<string?> Provider { get; } = new("--provider")
     {
-        Description = "Model connection for this run: ollama (default) or openai_compatible. Not saved.",
+        Description = "Model connection for this run: openai_compatible (default) or ollama. Not saved.",
         HelpName = "name",
         Recursive = true
     };

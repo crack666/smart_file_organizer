@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text.Json.Nodes;
 using SmartFileOrganizer.Infrastructure.ModelServer;
 
@@ -5,7 +6,20 @@ namespace SmartFileOrganizer.Infrastructure.Ollama;
 
 public class OllamaOptions
 {
-    public string BaseUrl { get; set; } = "http://localhost:11434";
+    private string? _baseUrl;
+
+    /// <summary>Address of the model server. Set to null: <see cref="FallbackBaseUrl"/>, else the default of the provider,
+    /// so a provider chosen later (<c>--provider</c>, a profile) brings its own address.</summary>
+    [AllowNull]
+    public string BaseUrl
+    {
+        get => _baseUrl ?? FallbackBaseUrl ?? ModelProviders.DefaultBaseUrl(Provider);
+        set => _baseUrl = string.IsNullOrWhiteSpace(value) ? null : value;
+    }
+
+    /// <summary>Address used when the settings name none, whichever provider (<c>SFO_MODEL_URL</c>).</summary>
+    public string? FallbackBaseUrl { get; set; }
+
     public string Model { get; set; } = "qwen3.8:27b";
     /// <summary>Time limit of one attempt of a model call. A fraction is allowed (tests).</summary>
     public double TimeoutSeconds { get; set; } = 180;
@@ -34,8 +48,8 @@ public class OllamaOptions
     /// <summary>Token limit of a directory summary answer.</summary>
     public int SummaryMaxAnswerTokens { get; set; } = 1024;
 
-    /// <summary><see cref="ModelProviders.Ollama"/> (default) or <see cref="ModelProviders.OpenAiCompatible"/>.</summary>
-    public string Provider { get; set; } = ModelProviders.Ollama;
+    /// <summary><see cref="ModelProviders.OpenAiCompatible"/> (default) or <see cref="ModelProviders.Ollama"/>.</summary>
+    public string Provider { get; set; } = ModelProviders.Default;
 
     /// <summary>Key for the broker. Prefer <see cref="ApiKeyEnv"/>; a key here never goes into a command output.</summary>
     public string? ApiKey { get; set; }

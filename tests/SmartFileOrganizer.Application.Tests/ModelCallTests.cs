@@ -49,7 +49,7 @@ public class ModelCallTests
     {
         var handler = new Capturing(answer ?? (_ => Chat(Answer)));
         var http = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
-        return (new OllamaService(http, new OllamaOptions { BaseUrl = "http://model.test", MaxRetries = 0 },
+        return (new OllamaService(http, new OllamaOptions { Provider = "ollama", BaseUrl = "http://model.test", MaxRetries = 0 },
             NullLogger<OllamaService>.Instance, meter: meter), handler);
     }
 

@@ -202,8 +202,9 @@ yet against a real Ollama restart.
 - File detail panel with metadata and image, text and first-page PDF preview.
 - Manual review: accept or override category and target per file, in the
   detail panel and in the table row (`ReviewService`, `UserOverride`).
-- Ollama settings (base URL, model, keep-alive) editable and persisted;
-  installed models listed from `/api/tags`; manual model warm-up.
+- Model settings (base URL, model, keep-alive) editable and persisted;
+  models listed from the server (`/v1/models`, on Ollama `/api/tags`); manual model warm-up.
+  The provider is chosen in `settings.json` only ([cli.md](cli.md#model-connection)).
 - Recent scans on the welcome screen.
 - Right-click on a folder opens it in the file manager through the system
   shell (Explorer, `open` on macOS, `xdg-open` on Linux). Until 17.11.2026

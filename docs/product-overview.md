@@ -29,7 +29,7 @@ A user selects a root directory and lets the app:
 - persistent scan results in SQLite
 - folder tree + file table + detail/preview UI
 - directory/file metadata inspection
-- local AI-assisted classification via Ollama, including multimodal evidence where available
+- local AI-assisted classification via an OpenAI-compatible model server or Ollama, including multimodal evidence where available
 - future review workflow and action execution
 
 ## Explicit non-goals
@@ -55,5 +55,5 @@ The intended interaction model is inspired by Explorer, TreeSize, and WizTree:
 - MVVM
 - SQLite persistence
 - Dapper-based data access
-- local Ollama HTTP API integration
+- HTTP API integration of a model server (OpenAI-compatible by default, or Ollama)
 - only free/open-source dependencies where practical

@@ -106,11 +106,19 @@ public static class ServiceCollectionExtensions
         services.TryAddSingleton<IFreeSpaceProbe, FreeSpaceProbe>();
         services.TryAddSingleton<ILibraryRootProbe>(SmartFileOrganizer.Application.Library.FileSystemLibraryRootProbe.Instance);
 
-        // Ollama
+        // Model connection: an OpenAI-compatible server by default, Ollama when the settings say so
+        // (https://github.com/crack666/smart_file_organizer/issues/145). The shipped appsettings.json names neither
+        // provider nor address nor model, so whatever is set here comes from the user.
         services.AddSingleton(sp =>
         {
             var configuration = sp.GetRequiredService<IConfiguration>();
-            var configured = configuration.GetSection("Ollama").Get<OllamaOptions>() ?? new OllamaOptions();
+            var ollama = configuration.GetSection("Ollama");
+            var configured = ollama.Get<OllamaOptions>() ?? new OllamaOptions();
+            // The binder writes a default it read back as if it had been set; only a named address is one.
+            configured.BaseUrl = ollama["BaseUrl"];
+            configured.FallbackBaseUrl = Environment.GetEnvironmentVariable(SmartFileOrganizerHostOptions.ModelUrlVariable)
+                is { Length: > 0 } modelUrl ? modelUrl : null;
+            configured.Provider = ModelProviders.FromSettings(ollama["Provider"], ollama["BaseUrl"], ollama["Model"]);
             var model = configuration.GetSection("Model");
             model.Get<ModelSection>()?.ApplyTo(configured);
             configured.ExtraBody = ReadExtra(model.GetSection("ExtraBody"));

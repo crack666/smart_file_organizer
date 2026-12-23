@@ -4,9 +4,8 @@
 
 Smart File Organizer scans old drives, USB sticks, backups and home folders
 and records every directory and file in a local SQLite database. A local
-model served by [Ollama](https://ollama.com) then judges folders and files
-(what they are, whether they matter, where they belong), so nothing leaves
-the machine. The goal is a reviewed plan for tidying the data, executed only
+model then judges folders and files (what they are, whether they matter,
+where they belong), so with a locally served model nothing leaves the machine. The goal is a reviewed plan for tidying the data, executed only
 after the user confirms it.
 
 Product description, file type support and configuration:
@@ -26,12 +25,12 @@ carries four packages that run without an installed .NET:
 Unpack a package into a folder of its own and start `sfo` (`sfo.exe`) or
 `SmartFileOrganizer.Desktop` (`.exe`) from there. On Linux the usual desktop
 libraries are enough (glibc, ICU, OpenSSL; the desktop app also needs X11 and
-fontconfig). The AI part needs [Ollama](https://ollama.com) on the same machine
-and a multimodal model (default `qwen3.8:27b` since 18.12.2026, before `gemma4:26b`; set in `settings.json`, see
+fontconfig). The AI part needs a model server with a multimodal model
+(default `qwen3.8:27b` since 18.12.2026, before `gemma4:26b`; set in `settings.json`, see
 [docs/README.md](docs/README.md)); `sfo doctor` shows whether it is reachable.
-An OpenAI-compatible broker in front of the model (for example LiteLLM) is a setting,
-`Model.Provider` = `openai_compatible`, not a different program
-([docs/cli.md](docs/cli.md#model-connection)).
+By default that is an OpenAI-compatible server on `http://localhost:4000` (LiteLLM, llama-server and
+others); [Ollama](https://ollama.com), the default until 23.12.2026, is the setting `Model.Provider` = `ollama`.
+Older settings with an Ollama address keep working ([docs/cli.md](docs/cli.md#model-connection)).
 Scanning, status and the read commands work without it. A first run:
 
 ```bash
@@ -54,7 +53,7 @@ dotnet build SmartFileOrganizer.slnx
 dotnet test SmartFileOrganizer.slnx
 ```
 
-The tests need neither Ollama nor a GPU. CI runs the same build and tests
+The tests need neither a model server nor a GPU. CI runs the same build and tests
 on Windows and Linux for every push to `master` and every pull request
 ([.github/workflows/ci.yml](.github/workflows/ci.yml); checked against the
 workflow on 18.12.2026, until then this line said "every push", but a push to
@@ -63,7 +62,7 @@ with Windows paths in their fixtures run on Linux too: build folder trees from t
 by splitting at `\`, not with `Path.GetDirectoryName`, which does not split
 them on Linux (CI on `master` was red on Linux after #131 for that reason).
 
-To run the desktop app (needs a running Ollama for the AI part):
+To run the desktop app (needs a running model server for the AI part):
 
 ```bash
 dotnet run --project src/SmartFileOrganizer.Desktop
@@ -199,7 +198,7 @@ Each issue ends with a checkable "done when" section.
 | Label | Meaning |
 |---|---|
 | `cloud` | Can be done by an agent without a GPU and without files outside the repository. |
-| `lokal` | Needs the local machine: GPU, a running Ollama or real data outside the repository. |
+| `lokal` | Needs the local machine: GPU, a running model server or real data outside the repository. |
 | `mensch` | Needs a human: identity, credentials or a judgement call. |
 | `in-arbeit` | Someone is working on it; leave it alone. The claiming comment names branch and owner. |
 | `wartet:mensch` | Unfinished, waiting for a human. |

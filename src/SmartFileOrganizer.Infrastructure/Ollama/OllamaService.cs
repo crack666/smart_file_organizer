@@ -1301,7 +1301,7 @@ public class OllamaService : IOllamaService
                 return new ModelEndpointProbe(true, false);
             var busy = response.StatusCode is System.Net.HttpStatusCode.TooManyRequests
                 or System.Net.HttpStatusCode.ServiceUnavailable;
-            return new ModelEndpointProbe(busy, busy);
+            return new ModelEndpointProbe(busy, busy, busy ? null : (int)response.StatusCode);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {

@@ -11,10 +11,10 @@ using SmartFileOrganizer.Infrastructure.Ollama;
 
 namespace SmartFileOrganizer.Cli.Commands;
 
-/// <summary><c>sfo doctor</c>: checks database, Ollama reachability and the configured model.</summary>
+/// <summary><c>sfo doctor</c>: checks database, reachability of the model server and the configured model.</summary>
 public static class DoctorCommand
 {
-    /// <summary>How long the reachability check waits for Ollama.</summary>
+    /// <summary>How long the reachability check waits for the model server.</summary>
     public static readonly TimeSpan OllamaTimeout = TimeSpan.FromSeconds(5);
 
     public sealed record DatabaseCheck(string Path, bool Existed, int? SchemaVersion, bool Ok, string? Error);
@@ -27,12 +27,12 @@ public static class DoctorCommand
     public sealed record LibraryCheck(long JobId, string RootPath, bool Readable, string? Problem);
 
     public sealed record DoctorResult(bool Ok, DatabaseCheck Database, string SettingsPath, OllamaCheck Ollama, ModelCheck Model,
-        IReadOnlyList<LibraryCheck>? Libraries = null, string Provider = "ollama", bool ApiKeyConfigured = false,
+        IReadOnlyList<LibraryCheck>? Libraries = null, string Provider = ModelProviders.Default, bool ApiKeyConfigured = false,
         bool Busy = false, int ParallelRequested = 1, int? ParallelMeasured = null, string? ParallelWarning = null);
 
     public static Command Create(CliHost host, GlobalOptions globals)
     {
-        var command = new Command("doctor", "Check the database, Ollama reachability, the configured model and whether the library roots can be read.");
+        var command = new Command("doctor", "Check the database, whether the model server answers, the configured model and whether the library roots can be read.");
 
         CommandRunner.SetHandler(command, host, globals, async (ctx, ct) =>
         {
@@ -84,7 +84,7 @@ public static class DoctorCommand
                 }
                 catch (Exception ex) when (!ct.IsCancellationRequested)
                 {
-                    ctx.Logger.LogWarning("Could not list Ollama models: {Error}", ex.Message);
+                    ctx.Logger.LogWarning("Could not list the models of the server: {Error}", ex.Message);
                 }
             }
 
@@ -138,13 +138,15 @@ public static class DoctorCommand
             if (!database.Ok)
                 return CommandOutcome.Fail(ExitCodes.Failure, ErrorCodes.DatabaseError, $"Database check failed: {database.Error}", result, () => Render(result));
             if (!probe.Reachable)
-                return CommandOutcome.Fail(ExitCodes.OllamaUnavailable, ErrorCodes.OllamaUnavailable, $"Ollama is not reachable at {options.BaseUrl}.", result, () => Render(result));
+                return CommandOutcome.Fail(ExitCodes.OllamaUnavailable, ErrorCodes.OllamaUnavailable, UnreachableMessage(options, probe), result, () => Render(result));
             if (probe.Busy)
                 return CommandOutcome.Fail(ExitCodes.OllamaUnavailable, ErrorCodes.OllamaUnavailable,
                     $"The model server at {options.BaseUrl} is refusing requests (HTTP 429 or 503). It is reachable; try again when it is free.",
                     result, () => Render(result));
             if (modelAvailable != true)
-                return CommandOutcome.Fail(ExitCodes.Failure, ErrorCodes.ModelMissing, $"Model {options.Model} is not installed in Ollama (ollama pull {options.Model}).", result, () => Render(result));
+                return CommandOutcome.Fail(ExitCodes.Failure, ErrorCodes.ModelMissing, ModelWire.OpenAi(options)
+                    ? $"The model server at {options.BaseUrl} does not offer the model {options.Model}. Set Model.Model in settings to a name it lists (model.installed)."
+                    : $"Model {options.Model} is not installed in Ollama (ollama pull {options.Model}).", result, () => Render(result));
             if (!librariesOk)
                 return CommandOutcome.Fail(ExitCodes.Failure, ErrorCodes.LibraryUnreachable,
                     $"Cannot read {string.Join("; ", libraries.Where(l => !l.Readable).Select(l => $"library {l.JobId} ({l.RootPath}): {l.Problem}"))}.",
@@ -153,6 +155,18 @@ public static class DoctorCommand
         });
 
         return command;
+    }
+
+    /// <summary>Names the connection and what selects it: settings of before 23.12.2026 mean Ollama without saying so.</summary>
+    private static string UnreachableMessage(OllamaOptions options, ModelEndpointProbe probe)
+    {
+        if (probe.RefusedStatus is 401 or 403)
+            return $"The model server at {options.BaseUrl} refused the request (HTTP {probe.RefusedStatus}). " +
+                   $"Set the key in the environment variable {options.ApiKeyEnv ?? "named by Model.ApiKeyEnv"}.";
+        var what = probe.RefusedStatus is int status ? $"answered HTTP {status}" : "is not reachable";
+        var other = ModelWire.OpenAi(options) ? ModelProviders.Ollama : ModelProviders.OpenAiCompatible;
+        return $"The model server at {options.BaseUrl} {what} (provider {options.Provider}; " +
+               $"for the other connection set Model.Provider to {other} in settings).";
     }
 
     private static string Render(DoctorResult r)

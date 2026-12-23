@@ -110,6 +110,10 @@ format the person already uses.
 
 ## Ollama HTTP API
 
+Since 23.12.2026 an OpenAI-compatible server is the default and Ollama the option
+(https://github.com/crack666/smart_file_organizer/issues/145): one address then serves any backend behind it. This
+section describes why the project began with Ollama.
+
 Chosen because the project wants local AI inference rather than cloud-only dependency.
 
 Benefits:

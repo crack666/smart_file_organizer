@@ -46,7 +46,7 @@ public sealed class OutputEncodingTests : IDisposable
         };
         // .NET takes the console encoding from the code page on Windows and from the locale elsewhere.
         start.Environment["LC_ALL"] = "en_US.ISO-8859-1";
-        start.Environment[SmartFileOrganizerHostOptions.OllamaUrlVariable] = NoRealModelServer.DeadAddress;
+        start.Environment[SmartFileOrganizerHostOptions.ModelUrlVariable] = NoRealModelServer.DeadAddress;
         foreach (var arg in (string[])[Path.Combine(AppContext.BaseDirectory, "sfo.dll"), .. args, "--db", Path.Combine(_dir, "state", "data.db")])
             start.ArgumentList.Add(arg);
 

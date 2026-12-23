@@ -4,7 +4,7 @@
 
 This repository contains **Smart File Organizer**, a cross-platform desktop application built with **.NET 10**, **C#**, and **Avalonia**.
 
-The product scans large directory trees, stores metadata in SQLite, helps users review file organization decisions, and is designed to support local AI-assisted classification via **Ollama**.
+The product scans large directory trees, stores metadata in SQLite, helps users review file organization decisions, and is designed to support local AI-assisted classification via an **OpenAI-compatible model server** (default) or **Ollama**.
 
 ## What is true today
 
@@ -71,10 +71,10 @@ Keep the current layering intact:
 
 ## AI integration guidance
 
-When working on Ollama-related features:
+When working on model-related features:
 
 - keep model access behind service abstractions
-- fail gracefully when Ollama is unavailable
+- fail gracefully when the model server is unavailable
 - keep prompts centralized and maintainable
 - parse model output defensively
 - persist meaningful outcomes instead of leaving important classification state transient
