@@ -461,7 +461,8 @@ version (with the commit when the build knows it), the settings and thresholds o
 (`ollama.max_parallel_requests`, `ollama.max_samples_per_directory`, upload limits, timeout,
 summary language, scan rules with hash, and for corpus runs since 12.11.2026 the sample thresholds
 `sampling.sample_size`, `sampling.max_deviation_share`, `sampling.small_directory_max_files`) and the
-full report.
+full report. A run whose model server goes away for good ends with exit code 4 (`model_server_lost`) and is not stored
+(since 23.12.2026, Issue 151; until then it was scored and ended with 0).
 
 The prompt fingerprint (`OllamaService.PromptFingerprint`) is a hash over the system prompt, the
 summary language, the messages built for a fixed sample (system and user message of classification with and without

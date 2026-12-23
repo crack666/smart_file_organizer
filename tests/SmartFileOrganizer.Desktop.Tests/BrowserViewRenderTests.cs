@@ -81,7 +81,7 @@ public class BrowserViewRenderTests
         using var bed = new PlanTestbed(shots is null ? null : Path.Combine(Path.GetTempPath(), "sfo-demo-delete"));
         await bed.AnalyzeAsync();
         var main = bed.GuiServices().GetRequiredService<MainViewModel>();
-        var window = new MainWindow { DataContext = main, Width = 1100, Height = 700 };
+        var window = new MainWindow { DataContext = main, Width = 1300, Height = 900 };
         window.Show();
         await Waiting.Until(() => main.RecentScans.Count == 1 && main.IsWelcomeVisible);
 
