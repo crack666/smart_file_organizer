@@ -262,10 +262,10 @@ to step 9 as well, and approve them after that.
 
 Read `skipped` of `approve`. The line without `--execute` is a dry run, and exit code 0 does not mean that it would
 work: count the `outcome` of the items. Go on only when every approved action is `would_run`; when one is `would_fail`
-or `skipped`, or the numbers are not those of the plan you showed, stop and say so. All of them `skipped` with
-`source_missing` usually means that the drive or share is not connected, not that the files are gone. `--execute`
-copies, reads every copy back and compares it; the originals stay. A sensitive action runs only when the person decided
-it and you name it with `--action`.
+or `skipped`, or the numbers are not those of the plan you showed, stop and say so. `source_missing` means that this one
+file is gone. When the whole source or library is not connected, the command ends with exit code 1 and
+`root_unreachable`, and `approve` lists it in `unreachable`. `--execute` copies, reads every copy back and compares it;
+the originals stay. A sensitive action runs only when the person decided it and you name it with `--action`.
 
 ### 9. Take the originals away: ask again
 
@@ -307,7 +307,7 @@ Puts the originals back and removes the copies. `sfo where "<path>"` says where 
 |---|---|
 | `ollama_unavailable` (exit 3), `model_server_lost` (exit 4) | Step 3: wait and run `analyze` again, or go on without the model. |
 | `library_unreachable`, `path_not_found` | Drive or share not connected: ask the person. |
-| no error, but `source_missing` for every action | The same. A network share may need a new login after a restart of the computer; the person does that, never look for a password yourself. |
+| `root_unreachable` | The same, for the source or a library of a plan; `error.message` names it. A network share may need a new login after a restart of the computer; the person does that, never look for a password yourself. No action failed: run the same command again afterwards, it goes on where it stopped. |
 | `wrong_role` | Source and library job swapped, or the library scanned without `--role library`. |
 | `comparison_not_found` | Run `sfo compare` against this library first. |
 | `placement_refused`, `plan_change_refused` | Nothing was stored; `result.refused` names the problems. Targets lie below a library root, never on the system drive or in the user profile. |

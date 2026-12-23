@@ -105,7 +105,10 @@ public static class PlanCommand
     public sealed record SkippedView(long ActionId, IReadOnlyList<string> Reasons);
 
     public sealed record DecisionResult(long PlanId, string State, IReadOnlyList<long> Changed, IReadOnlyList<SkippedView> Skipped,
-        IReadOnlyDictionary<string, long> ByState);
+        IReadOnlyDictionary<string, long> ByState, IReadOnlyList<UnreachableView> Unreachable);
+
+    /// <summary>A root <c>sfo plan approve</c> could not read; no run starts before it is back.</summary>
+    public sealed record UnreachableView(long JobId, string RootPath, string Problem);
 
     public sealed record AddSkippedView(string RelativePath, IReadOnlyList<string> Reasons);
 
@@ -178,13 +181,26 @@ public static class PlanCommand
                 Notices: !(withRemove && p.GetValue(noNotice)));
             var executor = services.GetRequiredService<PlanExecutor>();
             var id = p.GetValue(plan);
-            var report = await Run(() => name switch
+            PlanRunReport report;
+            try
             {
-                "apply" when p.GetValue(remove) => executor.RemoveSourcesAsync(id, options, ct),
-                "apply" => executor.ApplyAsync(id, options, ct),
-                "undo" => executor.UndoAsync(id, options, ct),
-                _ => executor.PurgeAsync(id, options, ct)
-            });
+                report = await (name switch
+                {
+                    "apply" when p.GetValue(remove) => executor.RemoveSourcesAsync(id, options, ct),
+                    "apply" => executor.ApplyAsync(id, options, ct),
+                    "undo" => executor.UndoAsync(id, options, ct),
+                    _ => executor.PurgeAsync(id, options, ct)
+                });
+            }
+            catch (PlanException ex) when (ex is { Failure: PlanFailure.RootUnreachable, Report: not null })
+            {
+                // Stopped in the middle: the result says what was done before.
+                return CommandOutcome.Fail(ExitCodes.Failure, ErrorCodes.RootUnreachable, ex.Message, ex.Report, () => RenderRun(ex.Report));
+            }
+            catch (Exception ex) when (ex is PlanException or JobReadException or FindingException or ArgumentException)
+            {
+                throw ToFailure(ex);
+            }
             var incomplete = report.Items.Where(i => i.Outcome is "failed" or "partial" or "would_fail").ToList();
             if (report.Executed && incomplete.Count > 0)
             {
@@ -639,13 +655,16 @@ public static class PlanCommand
                 (approve ? PlanActionState.Approved : PlanActionState.Rejected).ToCode(),
                 r.Changed,
                 r.Skipped.Select(s => new SkippedView(s.ActionId, s.Reasons)).ToList(),
-                ByState(r.State));
+                ByState(r.State),
+                (r.Unreachable ?? []).Select(u => new UnreachableView(u.Job.Id, u.Job.RootPath, u.Problem)).ToList());
             return CommandOutcome.Success(result, () =>
             {
                 var sb = new StringBuilder();
                 sb.AppendLine($"Plan {result.PlanId}: {result.Changed.Count} actions {result.State}, {result.Skipped.Count} skipped");
                 foreach (var s in result.Skipped)
                     sb.AppendLine($"  skipped {s.ActionId}: {string.Join(", ", s.Reasons)}");
+                if (r.Unreachable is { Count: > 0 } away)
+                    sb.AppendLine($"  warning: cannot read {PlanService.Describe(away)}. The targets there were not checked, and nothing runs until it is connected.");
                 return sb.ToString().TrimEnd();
             });
         });
@@ -761,6 +780,7 @@ public static class PlanCommand
             PlanFailure.NotFound => new CliFailureException(ExitCodes.Failure, ErrorCodes.PlanNotFound, ex.Message),
             PlanFailure.ActionNotFound => new CliFailureException(ExitCodes.Failure, ErrorCodes.ActionNotFound, ex.Message),
             PlanFailure.WrongRole => new CliFailureException(ExitCodes.Failure, ErrorCodes.WrongRole, ex.Message),
+            PlanFailure.RootUnreachable => new CliFailureException(ExitCodes.Failure, ErrorCodes.RootUnreachable, ex.Message),
             PlanFailure.LibraryInvalid => new CliFailureException(ExitCodes.Failure, ErrorCodes.LibraryInvalid, ex.Message),
             _ => new CliFailureException(ExitCodes.Failure, ErrorCodes.PlanChangeRefused, ex.Message)
         },

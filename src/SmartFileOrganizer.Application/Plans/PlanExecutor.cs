@@ -91,7 +91,7 @@ public sealed record PlanRunReport(
 /// Every step is journalled before the file system is touched and finished afterwards; a run cut off in the middle is
 /// recognised by the next run, which finishes or takes back the step it finds open.
 /// </summary>
-public sealed class PlanExecutor
+public sealed partial class PlanExecutor
 {
     /// <summary>Folder in the root of the source job where removed originals are held.</summary>
     public const string HoldFolderName = ".sfo-hold";
@@ -154,19 +154,22 @@ public sealed class PlanExecutor
     /// </summary>
     public async Task<PlanRunReport> ApplyAsync(long planId, PlanRunOptions options, CancellationToken ct = default)
     {
-        var run = await LoadAsync(planId, options, ct);
+        var run = await LoadAsync(planId, options, ct, ApplyTargets);
         var items = new List<PlanRunItem>();
-        foreach (var a in run.Actions.OrderBy(a => a.Id))
+        return await StoppableAsync(run, "apply", items, [], async () =>
         {
-            if (!run.Selected(a)) continue;
-            if (a.State != PlanActionState.Approved)
+            foreach (var a in run.Actions.OrderBy(a => a.Id))
             {
-                if (run.Named(a)) Add(run, items,Item(a, "skipped", [PlanRunReason.NotApproved.ToCode(), a.State.ToCode()], 0, 0));
-                continue;
+                if (!run.Selected(a)) continue;
+                if (a.State != PlanActionState.Approved)
+                {
+                    if (run.Named(a)) Add(run, items, Item(a, "skipped", [PlanRunReason.NotApproved.ToCode(), a.State.ToCode()], 0, 0));
+                    continue;
+                }
+                Add(run, items, await WatchAsync(run, a.Id, () => CopyActionAsync(run, a, ct)));
             }
-            Add(run, items,await CopyActionAsync(run, a, ct));
-        }
-        return Report(run, "apply", items, []);
+            return Report(run, "apply", items, []);
+        });
     }
 
     private async Task<PlanRunItem> CopyActionAsync(RunState run, PlanAction a, CancellationToken ct)
@@ -176,10 +179,16 @@ public sealed class PlanExecutor
 
         var (files, missing) = ListSource(run, a);
         if (missing is { } why)
+        {
+            EnsureReachable(run, a.Id);
             return Item(a, "skipped", [why.ToCode()], 0, 0);
+        }
         var bytes = files.Sum(f => f.Size);
         if (!await UnchangedSinceScanAsync(run, a, files, ct))
+        {
+            EnsureReachable(run, a.Id);
             return Item(a, "skipped", [PlanRunReason.SourceChanged.ToCode()], files.Count, bytes);
+        }
 
         // discard copies nothing: step 1 only checks that the source is as the scan saw it, so that step 2, confirmed on its
         // own, is the one that takes the original away. Nothing is written, not even a journal step.
@@ -239,6 +248,8 @@ public sealed class PlanExecutor
             }
             if (await CopyFileAsync(run, a, file, target, ct) is { } failure)
             {
+                // With a root away the copies made so far stay journalled as they are; the next run goes on with the rest.
+                EnsureReachable(run, a.Id);
                 await RollBackCopiesAsync(run, a, ct);
                 return await FailAsync(run, a, failure.Reason, failure.Detail, files.Count, bytes, ct);
             }
@@ -342,6 +353,8 @@ public sealed class PlanExecutor
     private async Task<(PlanRunReason Reason, string Detail)?> FailStepAsync(
         RunState run, PlanStep step, string partial, PlanRunReason reason, string detail, CancellationToken ct)
     {
+        // With a root away the unfinished copy cannot be removed: the step stays open and the next run removes it.
+        EnsureReachable(run, step.ActionId);
         TryDeleteFile(partial);
         await FinishAsync(run, step, PlanStepState.Failed, $"{reason.ToCode()}: {detail}", ct);
         return (reason, detail);
@@ -372,6 +385,8 @@ public sealed class PlanExecutor
         var missing = new Stack<string>();
         for (var dir = folder; !string.IsNullOrEmpty(dir) && !Directory.Exists(dir); dir = Path.GetDirectoryName(dir))
             missing.Push(dir);
+        // Never make the root of a library that is away anew.
+        if (missing.Count > 0) EnsureReachable(run, a.Id);
         while (missing.TryPop(out var dir))
         {
             var step = await StartAsync(run, a, PlanStepKind.MakeFolder, dir, null, null, 0, null, ct);
@@ -390,21 +405,25 @@ public sealed class PlanExecutor
     /// </summary>
     public async Task<PlanRunReport> RemoveSourcesAsync(long planId, PlanRunOptions options, CancellationToken ct = default)
     {
-        var run = await LoadAsync(planId, options, ct);
+        var run = await LoadAsync(planId, options, ct, RemoveTargets);
         var items = new List<PlanRunItem>();
         var emptied = new SortedSet<string>(StringComparer.Ordinal);
-        foreach (var a in run.Actions.OrderBy(a => a.Id))
+        return await StoppableAsync(run, "remove_sources", items, emptied, async () =>
         {
-            if (!run.Selected(a)) continue;
-            if (a.State != PlanActionState.Verified)
+            foreach (var a in run.Actions.OrderBy(a => a.Id))
             {
-                if (run.Named(a)) Add(run, items,Item(a, "skipped", [a.State.ToCode()], 0, 0));
-                continue;
+                if (!run.Selected(a)) continue;
+                if (a.State != PlanActionState.Verified)
+                {
+                    if (run.Named(a)) Add(run, items, Item(a, "skipped", [a.State.ToCode()], 0, 0));
+                    continue;
+                }
+                Add(run, items, await WatchAsync(run, a.Id, () => RemoveActionAsync(run, a, emptied, ct)));
             }
-            Add(run, items,await RemoveActionAsync(run, a, emptied, ct));
-        }
-        var notices = await UpdateNoticesAsync(run, create: options.Notices, ct);
-        return Report(run, "remove_sources", items, emptied.ToList(), notices);
+            var notices = await WatchAsync(run, null, () => UpdateNoticesAsync(run, create: options.Notices, ct));
+            EnsureReachable(run);
+            return Report(run, "remove_sources", items, emptied.ToList(), notices);
+        });
     }
 
     private async Task<PlanRunItem> RemoveActionAsync(RunState run, PlanAction a, ISet<string> emptied, CancellationToken ct)
@@ -460,6 +479,7 @@ public sealed class PlanExecutor
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
+                EnsureReachable(run, a.Id);
                 await FinishAsync(run, step, PlanStepState.Failed, $"{PlanRunReason.IoError.ToCode()}: {ex.Message}", ct);
                 return await FailAsync(run, a, PlanRunReason.IoError, ex.Message, pending.Count, bytes, ct);
             }
@@ -548,6 +568,7 @@ public sealed class PlanExecutor
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
+                EnsureReachable(run, a.Id);
                 await FinishAsync(run, step, PlanStepState.Failed, $"{PlanRunReason.IoError.ToCode()}: {ex.Message}", ct);
                 return await FailAsync(run, a, PlanRunReason.IoError, ex.Message, pending.Count, bytes, ct);
             }
@@ -574,20 +595,28 @@ public sealed class PlanExecutor
     /// </summary>
     public async Task<PlanRunReport> UndoAsync(long planId, PlanRunOptions options, CancellationToken ct = default)
     {
-        var run = await LoadAsync(planId, options, ct);
+        var run = await LoadAsync(planId, options, ct, UndoTargets);
         var items = new List<PlanRunItem>();
-        foreach (var a in run.Actions.OrderByDescending(a => a.Id))
+        return await StoppableAsync(run, "undo", items, [], async () =>
         {
-            if (!run.Selected(a) || a.State is PlanActionState.Undone) continue;
-            // A discard after step 1 has no journal step yet; taking it back only means it no longer waits for step 2.
-            var checkedDiscard = a.Kind == PlanActionKind.Discard && a.State == PlanActionState.Verified;
-            if (!checkedDiscard && !run.Steps.Any(s => s.ActionId == a.Id && s.State == PlanStepState.Done)) continue;
-            Add(run, items,await UndoActionAsync(run, a, ct));
-        }
-        var notices = await UpdateNoticesAsync(run, create: false, ct);
-        if (run.Execute)
-            CleanHoldFolder(run);
-        return Report(run, "undo", items, [], notices);
+            foreach (var a in run.Actions.OrderByDescending(a => a.Id))
+            {
+                if (!run.Selected(a) || a.State is PlanActionState.Undone) continue;
+                // A discard after step 1 has no journal step yet; taking it back only means it no longer waits for step 2.
+                var checkedDiscard = a.Kind == PlanActionKind.Discard && a.State == PlanActionState.Verified;
+                if (!checkedDiscard && !run.Steps.Any(s => s.ActionId == a.Id && s.State == PlanStepState.Done)) continue;
+                Add(run, items, await WatchAsync(run, a.Id, () => UndoActionAsync(run, a, ct)));
+            }
+            var notices = await WatchAsync(run, null, async () =>
+            {
+                var changed = await UpdateNoticesAsync(run, create: false, ct);
+                if (run.Execute)
+                    CleanHoldFolder(run);
+                return changed;
+            });
+            EnsureReachable(run);
+            return Report(run, "undo", items, [], notices);
+        });
     }
 
     private async Task<PlanRunItem> UndoActionAsync(RunState run, PlanAction a, CancellationToken ct)
@@ -627,7 +656,12 @@ public sealed class PlanExecutor
             }
             try
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(source)!);
+                if (!Directory.Exists(Path.GetDirectoryName(source)))
+                {
+                    // Never make the root of a source that is away anew.
+                    EnsureReachable(run, a.Id);
+                    Directory.CreateDirectory(Path.GetDirectoryName(source)!);
+                }
                 if (!run.Purged(h))
                 {
                     if (await HashAsync(h.HoldPath!, ct) != h.Hash)
@@ -658,6 +692,7 @@ public sealed class PlanExecutor
                     await CopyContentAsync(target, partial, ct);
                     if (await HashAsync(partial, ct) != h.Hash)
                     {
+                        EnsureReachable(run, a.Id);
                         TryDeleteFile(partial);
                         await FinishAsync(run, step, PlanStepState.Failed, $"{PlanRunReason.HashMismatch.ToCode()}: the copy back did not match.", ct);
                         Refuse(PlanRunReason.HashMismatch, $"Copying {target} back to {source} did not match; nothing changed.");
@@ -701,6 +736,7 @@ public sealed class PlanExecutor
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
+                EnsureReachable(run, a.Id);
                 await FinishAsync(run, step, PlanStepState.Failed, ex.Message, ct);
                 Refuse(PlanRunReason.IoError, ex.Message);
             }
@@ -709,6 +745,8 @@ public sealed class PlanExecutor
         // 3. Folders it created, when empty.
         await RemoveMadeFoldersAsync(run, a, ct);
 
+        // A copy, a held original or a folder that was not found may only be out of reach: then nothing is judged.
+        EnsureReachable(run, a.Id);
         if (reasons.Count == 0)
         {
             a.State = PlanActionState.Undone;
@@ -723,12 +761,7 @@ public sealed class PlanExecutor
 
     private async Task RemoveMadeFoldersAsync(RunState run, PlanAction a, CancellationToken ct)
     {
-        var made = run.Steps.Where(s => s.ActionId == a.Id && s.Kind == PlanStepKind.MakeFolder && s.State == PlanStepState.Done)
-            .Where(s => !run.Steps.Any(r => r.Id > s.Id && r.Kind == PlanStepKind.RemoveFolder && r.State == PlanStepState.Done
-                                            && PathComparer.Equals(r.SourcePath, s.SourcePath)))
-            .OrderByDescending(s => s.Id)
-            .ToList();
-        foreach (var m in made)
+        foreach (var m in run.MadeFolders(a.Id).OrderByDescending(s => s.Id).ToList())
         {
             if (!Directory.Exists(m.SourcePath) || Directory.EnumerateFileSystemEntries(m.SourcePath).Any()) continue;
             var step = await StartAsync(run, a, PlanStepKind.RemoveFolder, m.SourcePath, null, null, 0, null, ct);
@@ -739,6 +772,7 @@ public sealed class PlanExecutor
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
+                EnsureReachable(run, a.Id);
                 await FinishAsync(run, step, PlanStepState.Failed, ex.Message, ct);
             }
         }
@@ -761,6 +795,7 @@ public sealed class PlanExecutor
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
+                EnsureReachable(run, a.Id);
                 await FinishAsync(run, step, PlanStepState.Failed, ex.Message, ct);
             }
         }
@@ -777,62 +812,76 @@ public sealed class PlanExecutor
     /// </summary>
     public async Task<PlanRunReport> PurgeAsync(long planId, PlanRunOptions options, CancellationToken ct = default)
     {
-        var run = await LoadAsync(planId, options, ct);
+        var run = await LoadAsync(planId, options, ct, PurgeTargets);
         var items = new List<PlanRunItem>();
-        foreach (var a in run.Actions.OrderBy(a => a.Id))
+        return await StoppableAsync(run, "purge", items, [], async () =>
         {
-            if (!run.Selected(a)) continue;
-            var held = run.Steps.Where(s => s.ActionId == a.Id && s.Kind == PlanStepKind.Hold && s.State == PlanStepState.Done
-                                           && run.ActiveHold(a.Id, s.SourcePath)?.Id == s.Id && !run.Purged(s)).ToList();
-            if (held.Count == 0) continue;
-            var bytes = held.Sum(h => h.Bytes);
-            if (!run.Execute)
+            foreach (var a in run.Actions.OrderBy(a => a.Id))
             {
-                run.WouldPurge.UnionWith(held.Select(h => h.Id));
-                Add(run, items, Item(a, "would_run", [], held.Count, bytes));
-                continue;
-            }
-
-            var reasons = new List<string>();
-            var details = new List<string>();
-            var purged = 0;
-            var purgedBytes = 0L;
-            foreach (var h in held)
-            {
-                var target = h.TargetPath;
-                // A discarded original has no copy by intent: the person wanted it gone, and purging is that decision.
-                // Every other held original goes only while its checked copy is there.
-                PlanRunReason? refuse = target is null
-                    ? (a.Kind == PlanActionKind.Discard ? null : PlanRunReason.TargetMissing)
-                    : !File.Exists(target) ? PlanRunReason.TargetMissing
-                    : await HashAsync(target, ct) != h.Hash ? PlanRunReason.TargetChanged
-                    : SameFile(h.HoldPath!, target);
-                if (refuse is { } r)
+                if (!run.Selected(a)) continue;
+                var held = run.Steps.Where(s => s.ActionId == a.Id && s.Kind == PlanStepKind.Hold && s.State == PlanStepState.Done
+                                               && run.ActiveHold(a.Id, s.SourcePath)?.Id == s.Id && !run.Purged(s)).ToList();
+                if (held.Count == 0) continue;
+                var bytes = held.Sum(h => h.Bytes);
+                if (!run.Execute)
                 {
-                    if (!reasons.Contains(r.ToCode())) reasons.Add(r.ToCode());
-                    details.Add($"{h.HoldPath} stays: {target} is not a checked copy of it.");
+                    run.WouldPurge.UnionWith(held.Select(h => h.Id));
+                    Add(run, items, Item(a, "would_run", [], held.Count, bytes));
                     continue;
                 }
-                var step = await StartAsync(run, a, PlanStepKind.Purge, h.SourcePath, target, h.HoldPath, h.Bytes, h.Hash, ct);
-                try
-                {
-                    File.Delete(h.HoldPath!);
-                    await FinishAsync(run, step, PlanStepState.Done, null, ct);
-                    purged++;
-                    purgedBytes += h.Bytes;
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                {
-                    await FinishAsync(run, step, PlanStepState.Failed, ex.Message, ct);
-                    if (!reasons.Contains(PlanRunReason.IoError.ToCode())) reasons.Add(PlanRunReason.IoError.ToCode());
-                    details.Add(ex.Message);
-                }
+
+                Add(run, items, await WatchAsync(run, a.Id, () => PurgeActionAsync(run, a, held, ct)));
             }
-            Add(run, items,Item(a, reasons.Count == 0 ? "done" : "partial", reasons, purged, purgedBytes, Join(details)));
+            await WatchAsync(run, null, () =>
+            {
+                if (run.Execute)
+                    CleanHoldFolder(run);
+                return Task.FromResult(true);
+            });
+            return Report(run, "purge", items, []);
+        });
+    }
+
+    private async Task<PlanRunItem> PurgeActionAsync(RunState run, PlanAction a, IReadOnlyList<PlanStep> held, CancellationToken ct)
+    {
+        var reasons = new List<string>();
+        var details = new List<string>();
+        var purged = 0;
+        var purgedBytes = 0L;
+        foreach (var h in held)
+        {
+            var target = h.TargetPath;
+            // A discarded original has no copy by intent: the person wanted it gone, and purging is that decision.
+            // Every other held original goes only while its checked copy is there.
+            PlanRunReason? refuse = target is null
+                ? (a.Kind == PlanActionKind.Discard ? null : PlanRunReason.TargetMissing)
+                : !File.Exists(target) ? PlanRunReason.TargetMissing
+                : await HashAsync(target, ct) != h.Hash ? PlanRunReason.TargetChanged
+                : SameFile(h.HoldPath!, target);
+            if (refuse is { } r)
+            {
+                EnsureReachable(run, a.Id);
+                if (!reasons.Contains(r.ToCode())) reasons.Add(r.ToCode());
+                details.Add($"{h.HoldPath} stays: {target} is not a checked copy of it.");
+                continue;
+            }
+            var step = await StartAsync(run, a, PlanStepKind.Purge, h.SourcePath, target, h.HoldPath, h.Bytes, h.Hash, ct);
+            try
+            {
+                File.Delete(h.HoldPath!);
+                await FinishAsync(run, step, PlanStepState.Done, null, ct);
+                purged++;
+                purgedBytes += h.Bytes;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                EnsureReachable(run, a.Id);
+                await FinishAsync(run, step, PlanStepState.Failed, ex.Message, ct);
+                if (!reasons.Contains(PlanRunReason.IoError.ToCode())) reasons.Add(PlanRunReason.IoError.ToCode());
+                details.Add(ex.Message);
+            }
         }
-        if (run.Execute)
-            CleanHoldFolder(run);
-        return Report(run, "purge", items, []);
+        return Item(a, reasons.Count == 0 ? "done" : "partial", reasons, purged, purgedBytes, Join(details));
     }
 
     // ------------------------------------------------------------------ run state, recovery
@@ -843,6 +892,7 @@ public sealed class PlanExecutor
     {
         public required Plan Plan { get; init; }
         public required ScanJob Job { get; init; }
+        public required IReadOnlyList<ScanJob> Libraries { get; init; }
         public required IReadOnlyList<PlanAction> Actions { get; init; }
         public required IReadOnlyDictionary<long, IReadOnlyList<PlanProblem>> Problems { get; init; }
         public required List<PlanStep> Steps { get; init; }
@@ -850,6 +900,9 @@ public sealed class PlanExecutor
         public required PlanRunOptions Options { get; init; }
         public bool KeepSource { get; init; }
         public bool Execute => Options.Execute;
+
+        /// <summary>The library paths each selected action works on in this run, as found before its first action.</summary>
+        public Dictionary<long, IReadOnlyList<string>> Targets { get; } = [];
 
         /// <summary>Dry run only: the originals step 2 would take away (unsaved hold steps, id 0).</summary>
         public List<PlanStep> WouldHold { get; } = [];
@@ -869,6 +922,12 @@ public sealed class PlanExecutor
             .Where(s => !Steps.Any(u => u.Id > s.Id && u.ActionId == actionId && u.Kind == PlanStepKind.Uncopy && u.State == PlanStepState.Done
                                         && PathComparer.Equals(u.TargetPath, s.TargetPath)));
 
+        /// <summary>Folders made at the target for an action and not removed again.</summary>
+        public IEnumerable<PlanStep> MadeFolders(long actionId) => Steps
+            .Where(s => s.ActionId == actionId && s.Kind == PlanStepKind.MakeFolder && s.State == PlanStepState.Done)
+            .Where(s => !Steps.Any(r => r.Id > s.Id && r.Kind == PlanStepKind.RemoveFolder && r.State == PlanStepState.Done
+                                        && PathComparer.Equals(r.SourcePath, s.SourcePath)));
+
         /// <summary>The checked pairs of step 1: copies, present files and verified library files.</summary>
         public IEnumerable<PlanStep> Checked(long actionId) => LiveCopies(actionId)
             .Concat(Steps.Where(s => s.ActionId == actionId && s.Kind == PlanStepKind.Verify && s.State == PlanStepState.Done))
@@ -886,7 +945,10 @@ public sealed class PlanExecutor
                                                             && PathComparer.Equals(s.HoldPath, hold.HoldPath));
     }
 
-    private async Task<RunState> LoadAsync(long planId, PlanRunOptions options, CancellationToken ct)
+    /// <param name="targets">The library paths the run works on per action; the roots are then checked before anything else.
+    /// Null for a look at the journal alone, which needs no drive.</param>
+    private async Task<RunState> LoadAsync(long planId, PlanRunOptions options, CancellationToken ct,
+        Func<RunState, PlanAction, IEnumerable<string?>>? targets = null)
     {
         var (plan, job, libraries, actions, ctx) = await _plans.LoadForRunAsync(planId, ct);
         foreach (var id in options.ActionIds)
@@ -903,6 +965,7 @@ public sealed class PlanExecutor
         {
             Plan = plan,
             Job = job,
+            Libraries = libraries,
             Actions = actions,
             Problems = problems,
             Steps = (await _journal.GetStepsAsync(planId, ct)).ToList(),
@@ -910,6 +973,8 @@ public sealed class PlanExecutor
             Options = options,
             KeepSource = await _journal.GetKeepSourceAsync(job.Id, ct)
         };
+        if (targets is not null)
+            EnsureReachableBeforeRun(run, targets);
         if (options.Execute)
             await RecoverAsync(run, ct);
         return run;
@@ -919,7 +984,8 @@ public sealed class PlanExecutor
     /// Settles every step a cut-off run left <c>started</c>, by what the file system shows: a copy under its temporary
     /// name is removed; a copy that carries its name and the checksum of its original counts as done; an original that
     /// is in the hold folder and no longer in its place counts as held. Nothing is lost either way, since an original
-    /// is only ever renamed and a copy only ever named after its check.
+    /// is only ever renamed and a copy only ever named after its check. A step in a library that cannot be read now stays
+    /// <c>started</c> for a later run: a file that is out of reach says nothing about what happened to it.
     /// </summary>
     private async Task RecoverAsync(RunState run, CancellationToken ct)
     {
@@ -948,6 +1014,7 @@ public sealed class PlanExecutor
                 PlanStepKind.Notice => RecoverNotice(s),
                 _ => (PlanStepState.Failed, "Interrupted before the step was written.")
             };
+            if (_plans.UnreadableRoots(run.Job, run.Libraries, LibraryPaths(s).OfType<string>()).Count > 0) continue;
             await FinishAsync(run, s, state, detail, ct);
         }
     }
@@ -1190,6 +1257,7 @@ public sealed class PlanExecutor
 
     private async Task<PlanRunItem> FailAsync(RunState run, PlanAction a, PlanRunReason reason, string detail, long files, long bytes, CancellationToken ct)
     {
+        EnsureReachable(run, a.Id);
         if (!run.Execute)
             return Item(a, "would_fail", [reason.ToCode()], files, bytes, detail);
         a.State = PlanActionState.Failed;

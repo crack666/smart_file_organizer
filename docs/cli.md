@@ -2344,7 +2344,10 @@ unknown kind), `plan_change_refused` (1, as in `set`), `plan_not_found` (1).
 them is needed (else `usage`, 2). `--by human|agent`, default `human`. `approve` confirms only actions without
 problems, and a sensitive action only when named by `--action`; `reject` marks them not to be executed. Verified,
 executed, failed and undone actions are skipped. Result: `{ "plan_id", "state", "changed": [ ids ], "skipped": [ {
-"action_id", "reasons" } ], "by_state" }`; a reason is a problem code, `single_decision` or the state of the action.
+"action_id", "reasons" } ], "by_state", "unreachable": [ { "job_id", "root_path", "problem" } ] }`; a reason is a problem
+code, `single_decision` or the state of the action. `unreachable` (`approve`, since 23.12.2026, Issue 148) lists the
+source and the libraries of the selected actions that cannot be read now: the confirmation is stored, but whether
+something lies at a target there was not checked, and no run starts before they are connected. Else it is empty.
 Errors: `plan_not_found` (1), `action_not_found` (1).
 
 ## Executing a plan
@@ -2365,6 +2368,17 @@ sfo plan apply 1 --remove-sources --execute   # step 2: originals into the hold 
 sfo plan undo 1                               # dry run of taking it all back
 sfo plan purge 1                              # dry run of removing the held originals for good
 ```
+
+**Source and library must be connected.** Before the first action every command here, with or without `--execute`,
+reads the root of the source and the root of each library the run works in. When one cannot be read (a share that is
+not connected, a drive that is not plugged in), it ends with exit code 1 and `root_unreachable`, naming the root; no
+action changes its state and nothing is journalled. A root lost in the middle stops the run with the same code: the
+action at hand keeps its state, `result.items` lists what was done before, and the same command goes on from there once
+the root is back. A single file that is gone while the root can be read stays `source_missing`. `undo` asks for a
+library only where it has to remove a copy or bring a purged original back from there, so an original in the hold
+folder comes back from a `delete_source` even when its library is lost. Since 23.12.2026
+(https://github.com/crack666/smart_file_organizer/issues/148); until then a dry run over a share that was not connected
+ended with exit code 0 and every action `skipped` with `source_missing`.
 
 **What this can remove, and what guards it.**
 
@@ -2447,7 +2461,8 @@ do (`would_write`, `would_remove`), counting the originals it would take away or
 no change is not listed. A folder that holds only its notice counts as left empty.
 
 Errors: `plan_run_incomplete` (1, with the result: an action failed or an undo or purge was partial), `plan_not_found`
-(1), `action_not_found` (1).
+(1), `action_not_found` (1), `root_unreachable` (1, the source or a library cannot be read; with the result when the run
+had begun).
 
 ### `sfo plan undo <plan>`
 
@@ -2612,7 +2627,7 @@ lines when it starts or stops waiting for the model server (see `sfo analyze`); 
 | Code | Meaning | `error.code` |
 |---|---|---|
 | 0 | Done | |
-| 1 | The command ran but could not do its job | `job_not_found`, `path_not_found`, `scan_failed`, `scan_not_completed`, `wrong_role`, `compare_incomplete`, `comparison_not_found`, `database_error`, `model_missing`, `rules_invalid`, `words_invalid`, `output_inside_job`, `export_failed`, `truth_invalid`, `run_not_found`, `output_not_empty`, `bundle_not_found`, `patterns_invalid`, `library_patterns_invalid`, `settings_invalid`, `finding_not_found`, `targets_invalid`, `plan_not_found`, `action_not_found`, `plan_change_refused`, `library_invalid`, `import_invalid`, `plan_run_incomplete`, `library_unreachable`, `placement_refused`, `inventory_invalid`, `internal_error` |
+| 1 | The command ran but could not do its job | `job_not_found`, `path_not_found`, `scan_failed`, `scan_not_completed`, `wrong_role`, `compare_incomplete`, `comparison_not_found`, `database_error`, `model_missing`, `rules_invalid`, `words_invalid`, `output_inside_job`, `export_failed`, `truth_invalid`, `run_not_found`, `output_not_empty`, `bundle_not_found`, `patterns_invalid`, `library_patterns_invalid`, `settings_invalid`, `finding_not_found`, `targets_invalid`, `plan_not_found`, `action_not_found`, `plan_change_refused`, `library_invalid`, `import_invalid`, `plan_run_incomplete`, `library_unreachable`, `root_unreachable`, `placement_refused`, `inventory_invalid`, `internal_error` |
 | 2 | Wrong invocation: unknown command or option, missing or invalid value; a model connection that cannot be used as set (unknown provider or profile, address without `http://`) | `usage`, `settings_invalid` |
 | 3 | Model server not reachable | `ollama_unavailable` |
 | 4 | The model server went away during `sfo analyze` and did not come back within `ModelServer.MaxWaitMinutes`; open items stay open, run the command again | `model_server_lost` |

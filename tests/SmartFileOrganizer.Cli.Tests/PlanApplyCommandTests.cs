@@ -724,6 +724,7 @@ public partial class PlanApplyCommandTests : IDisposable
             s.AddSingleton<IProtectedPlaces>(new FixedPlaces(_profile));
             if (_managed.Count > 0) s.AddSingleton(new PlanOptions { ManagedAreas = _managed });
             s.AddSingleton(new PlanExecutionHooks { At = (point, path) => _hook?.Invoke(point, path) });
+            s.AddSingleton<ILibraryRootProbe>(new WatchedProbe(root => _onProbe?.Invoke(root)));
         }
     };
 
