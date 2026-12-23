@@ -511,7 +511,11 @@ public partial class PlanViewModel : ViewModelBase
         }
         try
         {
-            var result = await _plans.DecideAsync(p.Plan.Id, new PlanSelection(ids, AsBatch: asBatch), approve: true, Person);
+            // Only what the rows show is released: an agent may have changed the plan since it was read.
+            var result = await _plans.DecideAsync(p.Plan.Id, new PlanSelection(ids, AsBatch: asBatch)
+            {
+                Shown = rows.Select(r => new PlanShownAction(r.Id, r.Action.Kind, r.Action.TargetPath)).ToList()
+            }, approve: true, Person);
             Apply(result.State);
             StatusText = $"{result.Changed.Count} freigegeben" + Skipped(result.Skipped, rejected);
         }
@@ -965,7 +969,9 @@ public partial class PlanViewModel : ViewModelBase
     public async Task ApplyAsync()
     {
         if (SelectedPlan is not { } p || IsRunning) return;
+        await ReloadAsync();
         if (await TryDryRunAsync("Schritt 1", o => _executor.ApplyAsync(p.Plan.Id, o)) is not { } dry) return;
+        var shown = Shown(dry);
         ShowReport("Trockenlauf · Schritt 1 (kopieren und prüfen)", dry);
         var run = dry.Items.Where(i => i.Outcome == "would_run").ToList();
         if (run.Count == 0)
@@ -992,7 +998,7 @@ public partial class PlanViewModel : ViewModelBase
                       : string.Empty)
                   + "Kein Original wird in diesem Schritt angefasst.");
         if (!await ConfirmAsync("Ausführen, Schritt 1 von 2", lines, "Kopieren und prüfen", isDanger: false)) return;
-        await RunAsync("Schritt 1 · kopieren und prüfen", run.Count,
+        await RunAsync("Schritt 1 · kopieren und prüfen", shown,
             (o, ct) => _executor.ApplyAsync(p.Plan.Id, o, ct));
     }
 
@@ -1001,7 +1007,9 @@ public partial class PlanViewModel : ViewModelBase
     public async Task RemoveSourcesAsync()
     {
         if (SelectedPlan is not { } p || IsRunning) return;
+        await ReloadAsync();
         if (await TryDryRunAsync("Schritt 2", o => _executor.RemoveSourcesAsync(p.Plan.Id, o)) is not { } dry) return;
+        var shown = Shown(dry);
         ShowReport("Trockenlauf · Schritt 2 (Originale in den Papierkorb)", dry);
         var run = dry.Items.Where(i => i.Outcome == "would_run").ToList();
         if (run.Count == 0)
@@ -1019,7 +1027,7 @@ public partial class PlanViewModel : ViewModelBase
             + "Der Papierkorb liegt auf dem Laufwerk der Quelle: Platz wird dort erst mit „Papierkorb leeren“ frei."
         };
         if (!await ConfirmAsync("Ausführen, Schritt 2 von 2: Originale in den Papierkorb?", lines, "In den Papierkorb", isDanger: true)) return;
-        await RunAsync("Schritt 2 · Originale in den Papierkorb", run.Count,
+        await RunAsync("Schritt 2 · Originale in den Papierkorb", shown,
             (o, ct) => _executor.RemoveSourcesAsync(p.Plan.Id, o, ct));
     }
 
@@ -1028,7 +1036,9 @@ public partial class PlanViewModel : ViewModelBase
     public async Task UndoAsync()
     {
         if (SelectedPlan is not { } p || IsRunning) return;
+        await ReloadAsync();
         if (await TryDryRunAsync("Zurücknehmen", o => _executor.UndoAsync(p.Plan.Id, o)) is not { } dry) return;
+        var shown = Shown(dry);
         ShowReport("Trockenlauf · Zurücknehmen", dry);
         var run = dry.Items.Where(i => i.Outcome == "would_run").ToList();
         if (run.Count == 0)
@@ -1042,7 +1052,7 @@ public partial class PlanViewModel : ViewModelBase
             + "aber nur, wo das Original mit seiner Prüfsumme zurück ist und die Kopie unverändert.",
         };
         if (!await ConfirmAsync("Zurücknehmen?", lines, "Zurücknehmen", isDanger: false)) return;
-        await RunAsync("Zurücknehmen", run.Count, (o, ct) => _executor.UndoAsync(p.Plan.Id, o, ct));
+        await RunAsync("Zurücknehmen", shown, (o, ct) => _executor.UndoAsync(p.Plan.Id, o, ct));
     }
 
     /// <summary>
@@ -1054,8 +1064,10 @@ public partial class PlanViewModel : ViewModelBase
     public async Task EmptyBinAsync()
     {
         if (SelectedPlan is not { } p || IsRunning) return;
+        await ReloadAsync();
         var held = await _executor.GetHeldAsync(p.Plan.Id);
         if (await TryDryRunAsync("Papierkorb leeren", o => _executor.PurgeAsync(p.Plan.Id, o)) is not { } dry) return;
+        var shown = Shown(dry, withHeld: true);
         ShowReport("Trockenlauf · Papierkorb leeren", dry);
         var run = dry.Items.Where(i => i.Outcome == "would_run").ToList();
         if (run.Count == 0)
@@ -1065,7 +1077,7 @@ public partial class PlanViewModel : ViewModelBase
         }
         var lines = PlanOutcomeSummary.BeforePurge(run, held, State?.Job.RootPath ?? string.Empty);
         if (!await ConfirmAsync("Papierkorb leeren? Endgültig löschen", lines, "Endgültig löschen", isDanger: true)) return;
-        await RunAsync("Papierkorb leeren", run.Count, (o, ct) => _executor.PurgeAsync(p.Plan.Id, o, ct));
+        await RunAsync("Papierkorb leeren", shown, (o, ct) => _executor.PurgeAsync(p.Plan.Id, o, ct));
     }
 
     /// <summary>A dry run; null, with the reason in the status line, when it cannot run (a drive or share that is not connected).</summary>
@@ -1080,6 +1092,20 @@ public partial class PlanViewModel : ViewModelBase
             StatusText = $"{title}: {Explain(ex)}";
             return null;
         }
+    }
+
+    /// <summary>
+    /// What a confirmation is about: the actions the dry run would carry out, with the kind and target the list shows. The
+    /// run gets exactly these. Until 23.12.2026 it carried out whatever the plan held once the person had said yes, so an
+    /// action released or put into the bin meanwhile by an agent ran along unseen, also when emptying the bin.
+    /// </summary>
+    private IReadOnlyList<PlanShownAction> Shown(PlanRunReport dry, bool withHeld = false)
+    {
+        var actions = (State?.Actions ?? []).ToDictionary(s => s.Action.Id, s => s.Action);
+        return dry.Items.Where(i => i.Outcome == "would_run" && actions.ContainsKey(i.ActionId))
+            .Select(i => new PlanShownAction(i.ActionId, actions[i.ActionId].Kind, actions[i.ActionId].TargetPath,
+                withHeld ? i.Files : null, withHeld ? i.Bytes : null))
+            .ToList();
     }
 
     /// <summary>A failure for the status line; the executor speaks English.</summary>
@@ -1129,8 +1155,9 @@ public partial class PlanViewModel : ViewModelBase
         }
     }
 
-    private async Task RunAsync(string title, int total, Func<PlanRunOptions, CancellationToken, Task<PlanRunReport>> run)
+    private async Task RunAsync(string title, IReadOnlyList<PlanShownAction> shown, Func<PlanRunOptions, CancellationToken, Task<PlanRunReport>> run)
     {
+        var total = shown.Count;
         _runCts = new CancellationTokenSource();
         _runTotal = Math.Max(1, total);
         _runDone = 0;
@@ -1144,7 +1171,7 @@ public partial class PlanViewModel : ViewModelBase
             RunProgress = 100.0 * Math.Min(_runDone, _runTotal) / _runTotal;
             RunProgressText = $"{_runDone} / {_runTotal} · {(names.TryGetValue(item.ActionId, out var n) ? n : item.ActionId.ToString())}: {item.Outcome}";
         });
-        var options = new PlanRunOptions([], Execute: true) { Progress = progress };
+        var options = new PlanRunOptions([], Execute: true) { Progress = progress, Shown = shown };
         var ct = _runCts.Token;
         try
         {
@@ -1153,7 +1180,10 @@ public partial class PlanViewModel : ViewModelBase
             RunProgressText = $"{report.Items.Count} / {total}";
             ShowReport(title, report);
             var incomplete = report.Items.Count(i => i.Outcome is "failed" or "partial");
-            StatusText = incomplete == 0 ? $"{title}: fertig." : $"{title}: {incomplete} Aktionen nicht vollständig, siehe Liste.";
+            var other = report.Items.Count(i => i.Reasons.Contains(PlanRunReason.ChangedSinceShown.ToCode()));
+            StatusText = other > 0
+                ? $"{title}: {other} Aktionen ausgelassen, weil sie sich seit der Rückfrage geändert haben; bitte neu ansehen."
+                : incomplete == 0 ? $"{title}: fertig." : $"{title}: {incomplete} Aktionen nicht vollständig, siehe Liste.";
         }
         catch (OperationCanceledException)
         {

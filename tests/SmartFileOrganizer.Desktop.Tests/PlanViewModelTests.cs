@@ -567,6 +567,86 @@ public class PlanViewModelTests : IDisposable
         await Waiting.UntilWithoutUi(() => !vm.HasBinHeld);
     }
 
+    /// <summary>
+    /// While the confirmation is open, the plan goes on changing outside the window (an agent on the command line). What was
+    /// not in the confirmation does not run (https://github.com/crack666/smart_file_organizer/issues/151).
+    /// </summary>
+    [Fact]
+    public async Task AnActionReleasedOrRetargetedWhileTheConfirmationIsOpen_DoesNotRunAlong()
+    {
+        await _bed.CreatePlanAsync(agentApproves: false);
+        var vm = await _bed.OpenPlanAsync();
+        var plan = _bed.PlanId.ToString();
+        var invoice = Row(vm, "Rechnung_Strom.pdf");
+        var list = Row(vm, "Einkaufsliste.txt");
+        var photo = Row(vm, "IMG_20230812_143012.jpg");
+        await _bed.OkAsync("plan", "approve", plan, "--action", invoice.Id.ToString(), "--action", photo.Id.ToString(), "--by", "agent");
+
+        var step1 = vm.ApplyCommand.ExecuteAsync(null);
+        var ask = await ConfirmationAsync(vm, step1);
+        // Meanwhile: another action is released, and one of the shown ones gets another target and is released again.
+        var elsewhere = Path.Combine(_bed.Library, "Woanders", "Rechnung_Strom.pdf");
+        await _bed.OkAsync("plan", "approve", plan, "--action", list.Id.ToString(), "--by", "agent");
+        await _bed.OkAsync("plan", "set", plan, invoice.Id.ToString(), "--target", elsewhere, "--by", "agent");
+        await _bed.OkAsync("plan", "approve", plan, "--action", invoice.Id.ToString(), "--by", "agent");
+        ask.AcceptCommand.Execute(null);
+        await step1;
+
+        Assert.Equal(PlanActionState.Verified, Row(vm, "IMG_20230812_143012.jpg").Action.State);
+        Assert.Equal(PlanActionState.Approved, Row(vm, "Einkaufsliste.txt").Action.State);
+        Assert.Equal(PlanActionState.Approved, Row(vm, "Rechnung_Strom.pdf").Action.State);
+        Assert.False(File.Exists(elsewhere));
+        Assert.Contains(vm.LastReport!.Items, i => i.ActionId == invoice.Id && i.Reasons.Contains("changed_since_shown"));
+        Assert.DoesNotContain(vm.LastReport.Items, i => i.ActionId == list.Id);
+        Assert.Contains("seit der Rückfrage geändert", vm.StatusText);
+    }
+
+    [Fact]
+    public async Task EmptyingTheBin_DeletesOnlyWhatTheConfirmationNamed()
+    {
+        await _bed.CreatePlanAsync(agentApproves: false);
+        var vm = await _bed.OpenPlanAsync();
+        var plan = _bed.PlanId.ToString();
+        var first = Row(vm, "Rechnung_Strom.pdf").Id.ToString();
+        var second = Row(vm, "Einkaufsliste.txt").Id.ToString();
+        await _bed.OkAsync("plan", "set", plan, first, "--kind", "discard");
+        await _bed.OkAsync("plan", "set", plan, second, "--kind", "discard");
+        await _bed.OkAsync("plan", "approve", plan, "--action", first, "--action", second);
+        await _bed.OkAsync("plan", "apply", plan, "--execute");
+        await _bed.OkAsync("plan", "apply", plan, "--remove-sources", "--execute", "--action", first);
+
+        var purge = vm.EmptyBinCommand.ExecuteAsync(null);
+        var ask = await ConfirmationAsync(vm, purge);
+        await _bed.OkAsync("plan", "apply", plan, "--remove-sources", "--execute", "--action", second);
+        ask.AcceptCommand.Execute(null);
+        await purge;
+
+        var held = Directory.GetFiles(Path.Combine(_bed.Tree, PlanExecutor.HoldFolderName), "*", SearchOption.AllDirectories);
+        Assert.Equal(["Einkaufsliste.txt"], held.Select(Path.GetFileName));
+    }
+
+    [Fact]
+    public async Task Release_PassesOverAnActionThatIsNotWhatTheRowShows()
+    {
+        await _bed.CreatePlanAsync(agentApproves: false);
+        var vm = await _bed.OpenPlanAsync();
+        var plan = _bed.PlanId.ToString();
+        var invoice = Row(vm, "Rechnung_Strom.pdf").Id;
+        var list = Row(vm, "Einkaufsliste.txt").Id;
+        // The rows still say "Umziehen"; an agent made one a discard and rejected the other.
+        await _bed.OkAsync("plan", "set", plan, invoice.ToString(), "--kind", "discard", "--by", "agent");
+        await _bed.OkAsync("plan", "reject", plan, "--action", list.ToString(), "--by", "agent");
+
+        await ReleaseAllAsync(vm);
+        Assert.Equal(PlanActionState.Proposed, vm.AllActions.Single(r => r.Id == invoice).Action.State);
+        Assert.Equal(PlanActionState.Rejected, vm.AllActions.Single(r => r.Id == list).Action.State);
+        Assert.Contains("changed_since_shown: 2", vm.StatusText);
+        // Shown anew by the answer, the discard can be released.
+        vm.SelectedRow = vm.AllActions.Single(r => r.Id == invoice);
+        await vm.ReleaseSelectedCommand.ExecuteAsync(null);
+        Assert.Equal(PlanActionState.Approved, vm.AllActions.Single(r => r.Id == invoice).Action.State);
+    }
+
     [Fact]
     public async Task AStoppedRun_ShowsItsProgress_AndTheNextRunFinishesIt()
     {

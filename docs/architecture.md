@@ -511,6 +511,12 @@ before the first action, and again wherever an action would be passed over or fa
 away throws `PlanFailure.RootUnreachable` (`root_unreachable`): no action is judged by files that are only out of reach,
 a step begun stays `started` for the next run, and a stop in the middle carries the report of what was done.
 
+**What the person saw.** The GUI passes the actions of its confirmation with kind and target (`PlanRunOptions.Shown`,
+`PlanSelection.Shown`; before a purge also count and size of the held files), since 23.12.2026
+(https://github.com/crack666/smart_file_organizer/issues/151). Only these run or are released, and one that is another by
+now is skipped with `changed_since_shown`. `Shown` names no action one by one, so sensitive actions stay out. Until then
+a run took whatever the plan held after the person had said yes, also when emptying the bin.
+
 **Run, per action, in id order.** Every run loads the plan, the journal and the job's switch `keep_source`, and runs
 `PlanChecks.CheckAll` again with existence at the target left out (what lies there is judged by content instead).
 
