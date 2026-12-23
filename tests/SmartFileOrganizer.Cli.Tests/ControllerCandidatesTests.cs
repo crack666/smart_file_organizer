@@ -38,7 +38,8 @@ public partial class FindingTargetsCommandTests
         var root = trailing ? _library + Path.DirectorySeparatorChar : _library;
         string[] scan = structureOnly ? ["scan", root, "--role", "library", "--structure-only"] : ["scan", root, "--role", "library"];
         var job = (await OkAsync(null, scan)).GetProperty("job");
-        Assert.Equal(trailing, job.GetProperty("root_path").GetString()!.EndsWith(Path.DirectorySeparatorChar));
+        // Stored in one spelling since 23.12.2026; roots stored with a separator before that: LibraryTreePathTests.
+        Assert.Equal(_library, job.GetProperty("root_path").GetString());
         var library = job.GetProperty("id").GetInt64().ToString();
 
         foreach (var path in new[] { "", ".", "/", root, _library })

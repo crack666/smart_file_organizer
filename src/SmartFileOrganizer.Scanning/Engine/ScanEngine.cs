@@ -52,6 +52,10 @@ public class ScanEngine : IScanEngine
 
     public async Task RunAsync(ScanJob job, IProgress<ScanProgress> progress, CancellationToken ct)
     {
+        // A resumed scan whose drive is away would find nothing below the folders it knows and end as completed.
+        if (job.StartedAt is not null && !_fs.DirectoryExists(job.RootPath))
+            throw new ScanRootUnreachableException(job.RootPath);
+
         if (job.Rules == null)
         {
             job.Rules = ScanRulesFile.DefaultProfile;
@@ -88,6 +92,40 @@ public class ScanEngine : IScanEngine
         }
         var lastJobSave = DateTime.UtcNow;
 
+        // A folder stored as read is not listed again by a resumed run, so what was found in it is stored before it.
+        // Until 23.12.2026 both went in batches of their own: a pause lost up to 199 files of folders already stored.
+        async Task StoreContentAsync()
+        {
+            if (fileBatch.Count > 0)
+            {
+                await _fileRepo.InsertBatchAsync(fileBatch, ct);
+                job.ProcessedFiles += fileBatch.Count;
+                fileBatch.Clear();
+            }
+            if (linkBatch.Count > 0)
+            {
+                await _fileRepo.InsertLinksAsync(linkBatch, ct);
+                linkBatch.Clear();
+            }
+            if (noticeBatch.Count > 0 && _places != null)
+                await _places.AddNoticeEntriesAsync(noticeBatch, ct);
+            noticeBatch.Clear();
+        }
+
+        async Task StoreDirectoriesAsync()
+        {
+            await StoreContentAsync();
+            if (dirBatch.Count == 0) return;
+            await _dirRepo.InsertBatchAsync(dirBatch, ct);
+            dirBatch.Clear();
+        }
+
+        async Task FlushDirBatchIfNeeded()
+        {
+            if (dirBatch.Count >= BatchSize)
+                await StoreDirectoriesAsync();
+        }
+
         while (pendingDirs.Count > 0)
         {
             ct.ThrowIfCancellationRequested();
@@ -101,9 +139,23 @@ public class ScanEngine : IScanEngine
             var existing = await _dirRepo.GetByPathAsync(job.Id, dirPath, ct);
             if (existing?.DirStatus == DirectoryStatus.Scanned)
             {
-                foreach (var subDir in _fs.EnumerateDirectories(dirPath))
+                // Listed so that it throws: folders below that were not reached before the pause have no row, so one that
+                // cannot be listed any more is the only place where their absence can be reported.
+                try
                 {
-                    pendingDirs.Enqueue((subDir, depth + 1));
+                    foreach (var subDir in _fs.ListDirectories(dirPath))
+                        pendingDirs.Enqueue((subDir, depth + 1));
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    existing.DirStatus = DirectoryStatus.Error;
+                    existing.DirReason = $"Read error on resume: {ex.Message}";
+                    existing.ScanErrorCause = ScanErrorCauses.Of(ex).ToCode();
+                    job.ErrorCount++;
+                    job.LastError = $"{dirPath}: {ex.Message}";
+                    await _dirRepo.UpdateAsync(existing, ct);
+                    _logger.LogWarning("Could not read directory {Path}: {Message}", dirPath, ex.Message);
+                    continue;
                 }
 
                 _logger.LogTrace("Traversed children of already-scanned dir: {Path}", dirPath);
@@ -127,6 +179,7 @@ public class ScanEngine : IScanEngine
                         ? linkEvaluation.Reason
                         : $"Link: {HeuristicsEngine.DescribeLink(link)}; not followed: {refusal}";
                     await RecordLinkAsync(job, existing, dirPath, depth, link, reason, dirBatch, ct);
+                    await FlushDirBatchIfNeeded();
                     continue;
                 }
                 followedLink = linkEvaluation.Reason;
@@ -234,7 +287,7 @@ public class ScanEngine : IScanEngine
                     await _dirRepo.UpdateAsync(dirNode, ct);
                 else
                     dirBatch.Add(dirNode);
-                await FlushDirBatchIfNeeded(dirBatch, ct);
+                await FlushDirBatchIfNeeded();
                 _logger.LogWarning("Could not read directory {Path}: {Message}", dirPath, listError.Message);
                 continue;
             }
@@ -245,7 +298,7 @@ public class ScanEngine : IScanEngine
                 // (.ssh, .gnupg, .aws, AppData, ...). Name and path only: the folder is not entered.
                 SensitiveFileRules.ApplyToSkippedFolder(dirNode);
                 dirBatch.Add(dirNode);
-                await FlushDirBatchIfNeeded(dirBatch, ct);
+                await FlushDirBatchIfNeeded();
                 _logger.LogDebug("Skipped: {Path} ({Reason})", dirPath, evaluation.Reason);
                 continue;
             }
@@ -270,10 +323,7 @@ public class ScanEngine : IScanEngine
                         ScannedAt = DateTime.UtcNow
                     });
                     if (linkBatch.Count >= BatchSize)
-                    {
-                        await _fileRepo.InsertLinksAsync(linkBatch, ct);
-                        linkBatch.Clear();
-                    }
+                        await StoreContentAsync();
                     continue;
                 }
 
@@ -334,11 +384,7 @@ public class ScanEngine : IScanEngine
                 job.TotalFiles++;
 
                 if (fileBatch.Count >= BatchSize)
-                {
-                    await _fileRepo.InsertBatchAsync(fileBatch, ct);
-                    job.ProcessedFiles += fileBatch.Count;
-                    fileBatch.Clear();
-                }
+                    await StoreContentAsync();
             }
 
             if (listFiles)
@@ -367,11 +413,16 @@ public class ScanEngine : IScanEngine
             }
 
             if (existing != null)
+            {
+                await StoreContentAsync();
                 await _dirRepo.UpdateAsync(dirNode, ct);
+            }
             else
+            {
                 dirBatch.Add(dirNode);
+            }
 
-            await FlushDirBatchIfNeeded(dirBatch, ct);
+            await FlushDirBatchIfNeeded();
 
             // Report progress
             var currentProgress = new ScanProgress(
@@ -388,27 +439,7 @@ public class ScanEngine : IScanEngine
         }
 
         // Flush remaining batches
-        if (fileBatch.Count > 0)
-        {
-            await _fileRepo.InsertBatchAsync(fileBatch, ct);
-            job.ProcessedFiles += fileBatch.Count;
-            fileBatch.Clear();
-        }
-
-        if (dirBatch.Count > 0)
-        {
-            await _dirRepo.InsertBatchAsync(dirBatch, ct);
-            dirBatch.Clear();
-        }
-
-        if (linkBatch.Count > 0)
-        {
-            await _fileRepo.InsertLinksAsync(linkBatch, ct);
-            linkBatch.Clear();
-        }
-
-        if (noticeBatch.Count > 0 && _places != null)
-            await _places.AddNoticeEntriesAsync(noticeBatch, ct);
+        await StoreDirectoriesAsync();
 
         // The running counters can drift: a resumed run counts again what an interrupted run had counted but not
         // stored, and re-reads folders that failed before. At the end the stored rows are the truth.
@@ -444,15 +475,6 @@ public class ScanEngine : IScanEngine
         catch (Exception ex) when (ScanErrorCauses.IsReadError(ex))
         {
             return null;
-        }
-    }
-
-    private async Task FlushDirBatchIfNeeded(List<DirectoryNode> batch, CancellationToken ct)
-    {
-        if (batch.Count >= BatchSize)
-        {
-            await _dirRepo.InsertBatchAsync(batch, ct);
-            batch.Clear();
         }
     }
 
@@ -528,7 +550,6 @@ public class ScanEngine : IScanEngine
         {
             job.ProcessedDirectories++;
             dirBatch.Add(node);
-            await FlushDirBatchIfNeeded(dirBatch, ct);
         }
         _logger.LogDebug("Link not followed: {Path} ({Reason})", dirPath, reason);
     }

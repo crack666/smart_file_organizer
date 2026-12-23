@@ -97,10 +97,15 @@ public class PlaceRepository : IPlaceRepository
         return await conn.ExecuteScalarAsync<long?>(new CommandDefinition(
             $"""
             SELECT id FROM scan_jobs
-            WHERE root_path = @root{Collate} AND role = @role AND id <> @except AND status = @completed
+            WHERE (root_path = @root{Collate} OR root_path = (@root || @separator){Collate}) AND role = @role AND id <> @except AND status = @completed
             ORDER BY id DESC LIMIT 1
             """,
-            new { root = Normalize(rootPath), role = role.ToValue(), except = exceptJobId, completed = (int)JobStatus.Completed },
+            // Jobs from before 23.12.2026 keep a separator that was typed at the end of their root.
+            new
+            {
+                root = Normalize(rootPath), separator = Path.DirectorySeparatorChar.ToString(), role = role.ToValue(),
+                except = exceptJobId, completed = (int)JobStatus.Completed
+            },
             cancellationToken: ct));
     }
 
@@ -376,7 +381,10 @@ public class PlaceRepository : IPlaceRepository
             await conn.ExecuteAsync(new CommandDefinition(
                 """
                 INSERT INTO notice_entries (job_id, notice_path, source_path, target_path, plan_id, moved_at)
-                VALUES (@JobId, @NoticePath, @SourcePath, @TargetPath, @PlanId, @MovedAt)
+                SELECT @JobId, @NoticePath, @SourcePath, @TargetPath, @PlanId, @MovedAt
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM notice_entries WHERE job_id = @JobId AND notice_path = @NoticePath
+                      AND source_path = @SourcePath AND plan_id IS @PlanId AND moved_at IS @MovedAt)
                 """, e, tx, cancellationToken: ct));
         }
         await tx.CommitAsync(ct);

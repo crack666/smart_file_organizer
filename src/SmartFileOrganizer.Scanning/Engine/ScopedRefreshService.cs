@@ -41,18 +41,60 @@ public class ScopedRefreshService : IScopedRefreshService
             throw new InvalidOperationException($"Directory '{directoryPath}' is a link ({HeuristicsEngine.DescribeLink(link)}) and is not entered.");
 
         var refreshedFiles = BuildDirectFileNodes(job, dir, directoryPath).ToList();
+        var subfolders = _fs.ListDirectories(directoryPath);
+        // Subfolders are not entered here. Below a folder the scan could not read none has a row, so each is stored as
+        // not read; otherwise the error would be gone with everything below it still unknown.
+        var unread = dir.DirStatus == DirectoryStatus.Error ? await UnreadSubfoldersAsync(job, dir, subfolders, ct) : [];
         await _fileRepo.ReplaceDirectoryFilesAsync(jobId, directoryPath, refreshedFiles, ct);
 
         dir.DirectFileCount = refreshedFiles.Count;
         dir.TotalSize = refreshedFiles.Sum(f => f.Size);
-        dir.SubdirCount = _fs.EnumerateDirectories(directoryPath)
+        dir.SubdirCount = subfolders
             .Count(p => !Path.GetFileName(p).StartsWith(".", StringComparison.Ordinal));
-        dir.DirStatus = DirectoryStatus.Scanned;
-        dir.DirReason = "Manual directory rescan";
+        // Shallow says that nothing below was read, which a rescan of the direct files does not change.
+        if (dir.DirStatus != DirectoryStatus.Shallow || subfolders.Count == 0)
+        {
+            dir.DirStatus = DirectoryStatus.Scanned;
+            dir.DirReason = "Manual directory rescan";
+        }
+        dir.ScanErrorCause = null;
         dir.ScannedAt = DateTime.UtcNow;
+        // The open subfolders first: a cut-off rescan then still shows the error of the folder itself.
+        if (unread.Count > 0)
+            await _dirRepo.InsertBatchAsync(unread, ct);
         await _dirRepo.UpdateAsync(dir, ct);
 
         return dir;
+    }
+
+    private async Task<List<DirectoryNode>> UnreadSubfoldersAsync(
+        ScanJob job, DirectoryNode dir, IReadOnlyList<string> subfolders, CancellationToken ct)
+    {
+        var rows = new List<DirectoryNode>();
+        foreach (var path in subfolders)
+        {
+            if (await _dirRepo.GetByPathAsync(job.Id, path, ct) is not null) continue;
+            var link = _fs.GetLink(path);
+            rows.Add(new DirectoryNode
+            {
+                JobId = job.Id,
+                FullPath = path,
+                Name = _fs.GetFileName(path),
+                ParentPath = dir.FullPath,
+                RootPath = job.RootPath,
+                RelativePath = _fs.GetRelativePath(job.RootPath, path),
+                Depth = dir.Depth + 1,
+                DirStatus = link is null ? DirectoryStatus.Error : DirectoryStatus.Link,
+                DirReason = link is null
+                    ? "Not read yet: the scan could not read the folder above; rescan this folder, or scan the drive again"
+                    : $"Link: {HeuristicsEngine.DescribeLink(link)}",
+                ScanErrorCause = link is null ? ScanErrorCause.IoError.ToCode() : null,
+                LinkKind = link?.Kind.ToCode(),
+                LinkTarget = link?.Target,
+                ScannedAt = DateTime.UtcNow
+            });
+        }
+        return rows;
     }
 
     public async Task<FileNode> RefreshFileAsync(long jobId, long fileNodeId, CancellationToken ct = default)
