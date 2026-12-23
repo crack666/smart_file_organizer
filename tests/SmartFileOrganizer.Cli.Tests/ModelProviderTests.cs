@@ -161,6 +161,68 @@ public class ModelProviderTests : IDisposable
         Assert.Equal("/api/tags", server.Paths[^1]);
     }
 
+    /// <summary>A missing key is the usual first mistake with a proxy: every command names it, not only doctor.</summary>
+    [Theory]
+    [InlineData(null, "Set the key in the environment variable SFO_TEST_KEY_NOT_SET")]
+    [InlineData("wrong-key", "does not accept the key that is set")]
+    public async Task MissingOrWrongKey_IsNamed_NotReportedAsAServerThatIsAway(string? key, string expected)
+    {
+        var server = new FakeModelServer { Mode = FakeServerMode.Unauthorized };
+        var db = WithSettings(new { Model = new { ApiKeyEnv = "SFO_TEST_KEY_NOT_SET", ApiKey = key } });
+        var job = await ScanAsync(server, db);
+
+        foreach (var args in new[] { new[] { "doctor" }, ["analyze", job], ["library", "review", job] })
+        {
+            var run = await Sfo(server, db, [.. args, "--json"]);
+            Assert.Equal(ExitCodes.OllamaUnavailable, run.ExitCode);
+            var message = run.Json().GetProperty("error").GetProperty("message").GetString()!;
+            Assert.Contains("HTTP 401", message, StringComparison.Ordinal);
+            Assert.Contains(expected, message, StringComparison.Ordinal);
+            Assert.DoesNotContain("wrong-key", run.Stdout + run.Stderr, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>"localhost:4000" is easily typed. It is a settings error with the remedy, and scanning needs no server.</summary>
+    [Theory]
+    [InlineData("localhost:4000")]
+    [InlineData("127.0.0.1:4000")]
+    [InlineData("nonsense")]
+    public async Task AddressWithoutAScheme_IsASettingsError_AndScanningStillWorks(string address)
+    {
+        var server = new FakeModelServer();
+        var db = WithSettings(new { Model = new { BaseUrl = address } });
+        var job = await ScanAsync(server, db);
+
+        foreach (var args in new[] { new[] { "doctor" }, ["analyze", job] })
+        {
+            var run = await Sfo(server, db, [.. args, "--json"]);
+            Assert.Equal(ExitCodes.Usage, run.ExitCode);
+            var error = run.Json().GetProperty("error");
+            Assert.Equal(ErrorCodes.SettingsInvalid, error.GetProperty("code").GetString());
+            Assert.Contains($"'{address}'", error.GetProperty("message").GetString(), StringComparison.Ordinal);
+            Assert.Contains("http://", error.GetProperty("message").GetString(), StringComparison.Ordinal);
+        }
+        Assert.Empty(server.Paths);
+    }
+
+    private string WithSettings(object settings)
+    {
+        var dbDir = Path.Combine(_dir, "db-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dbDir);
+        File.WriteAllText(Path.Combine(dbDir, "settings.json"), JsonSerializer.Serialize(settings));
+        return Path.Combine(dbDir, "data.db");
+    }
+
+    private async Task<string> ScanAsync(FakeModelServer server, string db)
+    {
+        var root = Path.Combine(_dir, "tree-small");
+        Directory.CreateDirectory(root);
+        File.WriteAllText(Path.Combine(root, "a.txt"), "A short note");
+        var scan = await Sfo(server, db, "scan", root, "--json");
+        Assert.True(scan.ExitCode == 0, scan.Stdout + scan.Stderr);
+        return scan.Json().GetProperty("result").GetProperty("job").GetProperty("id").GetInt64().ToString();
+    }
+
     private async Task<AnalyseRun> Analyse(string provider, FakeModelServer? server = null, string? db = null)
     {
         server ??= new FakeModelServer();

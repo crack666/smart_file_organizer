@@ -733,7 +733,8 @@ public static class ControllerCommands
                 answer.Folder.Withheld ? [] : d?.Sample ?? [], d?.Model, answer.Refused);
             string Render() => result.Refused ?? $"{result.Folder.RelativePath}: {result.Folder.Description?.Text}";
             return answer.ModelUnavailable
-                ? CommandOutcome.Fail(ExitCodes.OllamaUnavailable, ErrorCodes.OllamaUnavailable, answer.Refused!, result, Render)
+                ? CommandOutcome.Fail(ExitCodes.OllamaUnavailable, ErrorCodes.OllamaUnavailable,
+                    await DoctorCommand.WhyUnavailableAsync(services, ct) + " Nothing was described.", result, Render)
                 : CommandOutcome.Success(result, Render);
         });
         return command;

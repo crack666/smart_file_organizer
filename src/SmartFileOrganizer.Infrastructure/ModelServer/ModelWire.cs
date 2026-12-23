@@ -1,6 +1,7 @@
 using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using SmartFileOrganizer.Domain.Interfaces;
 using SmartFileOrganizer.Domain.Models;
 using SmartFileOrganizer.Infrastructure.Ollama;
 
@@ -43,6 +44,38 @@ public static class ModelProviders
             return OpenAiCompatible;
         throw new ModelSettingsException(
             $"Unknown model provider '{provider}'. Use {Ollama} or {OpenAiCompatible}.");
+    }
+
+    /// <summary>
+    /// The address as a base for the calls. "localhost:4000" without a scheme is a settings error that says so: it used
+    /// to end in an internal error, and the desktop app did not start any more once such an address was saved.
+    /// </summary>
+    public static Uri ServerAddress(string address) =>
+        Uri.TryCreate(address.Trim().TrimEnd('/') + "/", UriKind.Absolute, out var uri)
+        && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps)
+            ? uri
+            : throw new ModelSettingsException(
+                $"'{address[(address.LastIndexOf('@') + 1)..]}' is not an address of a model server. Write it with http:// or https://, for example {DefaultBaseUrl(null)}.");
+
+    /// <summary>
+    /// Why the server cannot be used, for a person: a missing or wrong key is told from a server that is away.
+    /// Names the connection and what selects it: settings of before 23.12.2026 mean Ollama without saying so.
+    /// </summary>
+    public static string UnavailableMessage(OllamaOptions options, ModelEndpointProbe probe)
+    {
+        var address = ModelWire.AddressWithoutSecrets(options.BaseUrl);
+        if (probe.Busy)
+            return $"The model server at {address} is refusing requests (HTTP 429 or 503). It is reachable; try again when it is free.";
+        if (probe.RefusedStatus is 401 or 403)
+            return $"The model server at {address} refused the request (HTTP {probe.RefusedStatus}). " +
+                   (options.ResolveApiKey() is null
+                       ? $"Set the key in the environment variable {options.ApiKeyEnv ?? "named by Model.ApiKeyEnv"}."
+                       : "It does not accept the key that is set (Model.ApiKey in settings, else the environment variable " +
+                         $"{options.ApiKeyEnv ?? "named by Model.ApiKeyEnv"}).");
+        var what = probe.RefusedStatus is int status ? $"answered HTTP {status}" : "is not reachable";
+        var other = IsOpenAi(options.Provider) ? Ollama : OpenAiCompatible;
+        return $"The model server at {address} {what} (provider {options.Provider}; " +
+               $"for the other connection set Model.Provider to {other} in settings).";
     }
 }
 

@@ -78,7 +78,7 @@ public sealed class OllamaLibraryAdvisor : ILibraryAdvisor
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             // One call over a whole tree: allow three times the per-file timeout.
             cts.CancelAfter(TimeSpan.FromSeconds(_options.TimeoutSeconds * 3));
-            var uri = new Uri(new Uri(_options.BaseUrl.TrimEnd('/') + "/"), ModelWire.ChatPath(_options));
+            var uri = new Uri(ModelProviders.ServerAddress(_options.BaseUrl), ModelWire.ChatPath(_options));
             using var httpMessage = ModelWire.Create(_options, ModelWire.Fit(_options, call), uri);
             using var response = await _http.SendAsync(httpMessage, cts.Token);
             var raw = ModelWire.NormalizeAnswer(_options.Provider, await response.Content.ReadAsStringAsync(cts.Token));

@@ -542,7 +542,7 @@ a model name can stand there too; `Model` overrides them.
 | Field | Meaning |
 |---|---|
 | `Provider` | `openai_compatible` (default since 23.12.2026, before that `ollama`) or `ollama`. No silent fallback from one to the other. |
-| `BaseUrl` | Address, with or without `/v1`. Default `http://localhost:4000` (the port of LiteLLM), with `ollama` `http://localhost:11434`. |
+| `BaseUrl` | Address with `http://` or `https://`, with or without `/v1`. Default `http://localhost:4000` (the port of LiteLLM), with `ollama` `http://localhost:11434`. |
 | `Model` | A name the server lists. Default `qwen3.8:27b`; behind a proxy use the name of its pool. |
 | `Parallel`, `NumCtx`, `Temperature` | `Parallel` overrides `Ollama.MaxParallelRequests` (4). `NumCtx` is `num_ctx` (Ollama option, or a field of the same name on the OpenAI path). |
 | `ApiKey` | Sent as `Authorization: Bearer`. Prefer `ApiKeyEnv`, the name of an environment variable (default `SFO_MODEL_API_KEY`). The value is never printed and never stored in an eval run. |
@@ -578,6 +578,12 @@ To use Ollama in a new setup:
 **Thinking models** need their thinking switched off, or the answer limits cut them off. `sfo` tells Ollama so itself;
 the OpenAI format has no common field for it. Set it at the server or proxy, or send the server's own field, for
 llama-server and vLLM `"ExtraBody": { "chat_template_kwargs": { "enable_thinking": false } }`.
+
+**When the server cannot be used**, every command that needs it says why (since 23.12.2026; before, only `sfo doctor`
+did, and `analyze`, `eval` and the `library` commands called a missing key "not reachable"): HTTP 401 or 403 names the environment
+variable for the key, or says that the key set is not accepted. An address without `http://` or `https://`
+(`localhost:4000`) is `settings_invalid`, exit code 2, for the commands that call the server; the others do not read it.
+The desktop app shows the same sentences in its status line and does not save such an address.
 
 **A proxy may forward to a cloud.** `sfo` sends file contents to the address and model you set. Choose a model name
 that is served locally if the files must not leave the machine.
@@ -627,7 +633,7 @@ is set when that number is below `parallel_requested`. On Ollama the server's ow
 environment variable `OLLAMA_NUM_PARALLEL`: `sfo` cannot raise it, and extra `--parallel` only waits
 in a queue. `libraries` checks the root of every completed library
 job: it exists and one entry of it can be listed; `problem` says why not (a share that is not connected, a drive that is
-not plugged in, no access). Exit code: 1 for a database error (`database_error`), 3 if the model server is unreachable or is refusing requests, 1 if the
+not plugged in, no access). Exit code: 1 for a database error (`database_error`), 3 if the model server is unreachable or is refusing requests, 2 if its address in settings is unusable (`settings_invalid`), 1 if the
 model is missing (`model_missing`), 1 if a library root cannot be read (`library_unreachable`), else 0.
 
 ### `sfo rules check <path>...`
@@ -2607,7 +2613,7 @@ lines when it starts or stops waiting for the model server (see `sfo analyze`); 
 |---|---|---|
 | 0 | Done | |
 | 1 | The command ran but could not do its job | `job_not_found`, `path_not_found`, `scan_failed`, `scan_not_completed`, `wrong_role`, `compare_incomplete`, `comparison_not_found`, `database_error`, `model_missing`, `rules_invalid`, `words_invalid`, `output_inside_job`, `export_failed`, `truth_invalid`, `run_not_found`, `output_not_empty`, `bundle_not_found`, `patterns_invalid`, `library_patterns_invalid`, `settings_invalid`, `finding_not_found`, `targets_invalid`, `plan_not_found`, `action_not_found`, `plan_change_refused`, `library_invalid`, `import_invalid`, `plan_run_incomplete`, `library_unreachable`, `placement_refused`, `inventory_invalid`, `internal_error` |
-| 2 | Wrong invocation: unknown command or option, missing or invalid value | `usage` |
+| 2 | Wrong invocation: unknown command or option, missing or invalid value; a model connection that cannot be used as set (unknown provider or profile, address without `http://`) | `usage`, `settings_invalid` |
 | 3 | Model server not reachable | `ollama_unavailable` |
 | 4 | The model server went away during `sfo analyze` and did not come back within `ModelServer.MaxWaitMinutes`; open items stay open, run the command again | `model_server_lost` |
 | 130 | Interrupted with Ctrl+C; stored work stays and the command can be run again | `cancelled` |

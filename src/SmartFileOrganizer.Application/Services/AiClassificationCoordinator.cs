@@ -101,7 +101,15 @@ public class AiClassificationCoordinator
 
                     if (!run.OllamaAvailable)
                     {
-                        StateChanged?.Invoke(this, new AiProcessingStateChanged(jobId, AiProcessingState.Unavailable, "Ollama is not available."));
+                        // A missing key is no server that is away: say which of the two it is.
+                        var probe = await _ollama.ProbeEndpointAsync(_cts.Token);
+                        StateChanged?.Invoke(this, new AiProcessingStateChanged(jobId, AiProcessingState.Unavailable, probe switch
+                        {
+                            { RefusedStatus: 401 or 403 } => $"The model server refused the request (HTTP {probe.RefusedStatus}): the key is missing or not accepted.",
+                            { RefusedStatus: { } status } => $"The model server answered HTTP {status}.",
+                            { Busy: true } => "The model server is refusing requests right now; try again when it is free.",
+                            _ => "The model server is not reachable."
+                        }));
                         return;
                     }
 
