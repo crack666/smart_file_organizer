@@ -1105,7 +1105,7 @@ and skip an action in `sfo plan approve`. `leave` has none.
 | `source_in_managed_area` | A move, quarantine or removal (`delete_source`, `discard`) of something in a managed area (`Plan:ManagedAreas`), where nothing is moved, renamed or removed. |
 | `already_in_library` | A move or copy of content some library holds already. |
 | `sensitive_kind` | A sensitive file to quarantine, or removed (`delete_source`, `discard`) without a person deciding it. |
-| `name_collision` | Another action writes to the same target, or something exists there already. |
+| `name_collision` | Another action writes to the same target, or something exists there already. The checked copy of the action itself does not count. |
 
 ### Journal step of the execution (`PlanStepKind`)
 

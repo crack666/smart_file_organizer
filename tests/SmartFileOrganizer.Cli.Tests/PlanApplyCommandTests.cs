@@ -87,11 +87,13 @@ public partial class PlanApplyCommandTests : IDisposable
         Assert.Equal(Hash(Path.Combine(_tree, "Downloads", "Rechnung_Strom.pdf")), Hash(Path.Combine(_library, "Dokumente", "Rechnung_Strom.pdf")));
         Assert.Equal(File.GetLastWriteTimeUtc(Path.Combine(_tree, "Downloads", "Rechnung_Strom.pdf")),
             File.GetLastWriteTimeUtc(Path.Combine(_library, "Dokumente", "Rechnung_Strom.pdf")));
+        await OwnCopiesAreNoProblemAsync(plan);
 
         var removed = await OkAsync("plan", "apply", plan, "--remove-sources", "--execute");
         Assert.All(Items(removed), i => Assert.Equal("executed", Str(i, "state")));
         Assert.False(File.Exists(Path.Combine(_tree, "Downloads", "Rechnung_Strom.pdf")));
         Assert.True(File.Exists(Path.Combine(_tree, "Privat", "passwoerter.txt")));
+        await OwnCopiesAreNoProblemAsync(plan);
         // Emptied source folders stay and are reported.
         Assert.True(Directory.Exists(Path.Combine(_tree, "Urlaub Kroatien 2021")));
         Assert.Contains(Path.Combine(_tree, "Urlaub Kroatien 2021"), Strings(removed, "empty_folders"));
@@ -102,6 +104,15 @@ public partial class PlanApplyCommandTests : IDisposable
         Assert.All(Items(undone), i => Assert.Equal("undone", Str(i, "state")));
         Assert.Equal(tree, Snapshot(_tree));
         Assert.Equal(library, Snapshot(_library));
+    }
+
+    // Until 26.12.2026 every copied action was listed with name_collision, against the copy it had written itself.
+    private async Task OwnCopiesAreNoProblemAsync(string plan)
+    {
+        var summary = await OkAsync("plan", "summary", plan);
+        Assert.Equal(0, summary.GetProperty("with_problems").GetInt64());
+        Assert.All(summary.GetProperty("libraries").EnumerateArray(), l => Assert.Equal(0, l.GetProperty("needed_bytes").GetInt64()));
+        Assert.Empty(Items(await OkAsync("plan", "show", plan, "--problems")));
     }
 
     [Fact]
