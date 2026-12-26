@@ -603,11 +603,20 @@ public sealed partial class PlanService
             path => File.Exists(path) || Directory.Exists(path));
     }
 
+    /// <summary>
+    /// The problems worth reading. Once the copy of an action is checked, what lies at its target is that copy, so it
+    /// neither collides with it nor holds the content twice.
+    /// </summary>
+    private static IReadOnlyList<PlanProblem> Standing(PlanAction a, IReadOnlyList<PlanProblem> problems) =>
+        a.State is PlanActionState.Verified or PlanActionState.Executed
+            ? problems.Where(p => p is not (PlanProblem.NameCollision or PlanProblem.AlreadyInLibrary)).ToList()
+            : problems;
+
     private static PlanState Status(Plan plan, ScanJob job, IReadOnlyList<ScanJob> libraries, IReadOnlyList<PlanAction> actions, PlanCheckContext ctx)
     {
         var problems = PlanChecks.CheckAll(actions, ctx);
         return new PlanState(plan, job, libraries,
-            actions.Select(a => new PlanActionStatus(a, problems[a.Id], PlanChecks.IntoManagedArea(a, ctx))).ToList());
+            actions.Select(a => new PlanActionStatus(a, Standing(a, problems[a.Id]), PlanChecks.IntoManagedArea(a, ctx))).ToList());
     }
 
     private static PlanAction Copy(PlanAction a) => new()

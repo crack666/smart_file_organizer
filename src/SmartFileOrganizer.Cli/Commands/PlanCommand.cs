@@ -704,7 +704,8 @@ public static class PlanCommand
         {
             var into = actions.Where(a => a.Action.LibraryJobId == l.Id && PlanChecks.Writes(a.Action.Kind)
                                           && a.Action.State is not PlanActionState.Rejected).ToList();
-            var needed = into.Sum(a => a.Action.Bytes);
+            // What is copied already takes its room in the free space; it is not needed a second time.
+            var needed = into.Where(a => a.Action.State is not (PlanActionState.Verified or PlanActionState.Executed)).Sum(a => a.Action.Bytes);
             var free = probe?.AvailableBytes(l.RootPath);
             var space = free is null ? TargetSpace.Unknown : free >= needed ? TargetSpace.Enough : TargetSpace.NotEnough;
             return new LibraryView(l.Id, l.RootPath, into.Count, needed, free, space.ToCode());

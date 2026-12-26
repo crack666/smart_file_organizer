@@ -2231,7 +2231,8 @@ Errors: `job_not_found` (1), `wrong_role` (1, the job is a library), `comparison
 
 The actions, one page at a time (`--limit`, `--offset`), filtered by `--kind`, `--state`, `--finding <key>`,
 `--under <folder>` (full, or relative to the job root) and `--problems` (only actions with problems). The problems
-are computed when read, so a file that appeared at a target since shows up here.
+are computed when read, so a file that appeared at a target since shows up here. The checked copy of an action itself
+is no problem of it (`verified`, `executed`; until 26.12.2026 each of them was listed with `name_collision`).
 
 ```json
 { "plan_id": 1, "job_id": 1, "total": 5, "limit": 200, "offset": 0, "next_offset": null,
@@ -2253,9 +2254,9 @@ Errors: `plan_not_found` (1), `usage` (2).
 One page: `actions`, `by_kind` (actions, files, bytes), `by_state`, `changed_from_recommendation` (actions of another
 kind than recommended; a changed target alone does not count),
 `with_problems`, `sensitive`, `into_managed_area`, per library of the plan the bytes the writing actions need
-there against its free space (`space`: `enough`, `not_enough`, `unknown`), the units (one per finding) with the
-largest first (`--top`, default 10, at most 50), and the notes of the creation (files left out because a library
-holds them, no library, no accepted finding). Errors: `plan_not_found` (1).
+there against its free space (`needed_bytes` without what is copied already; `space`: `enough`, `not_enough`,
+`unknown`), the units (one per finding) with the largest first (`--top`, default 10, at most 50), and the notes of the
+creation (files left out because a library holds them, no library, no accepted finding). Errors: `plan_not_found` (1).
 
 `hold` (since 14.11.2026, https://github.com/crack666/smart_file_organizer/issues/105) is the hold folder of the plan:
 

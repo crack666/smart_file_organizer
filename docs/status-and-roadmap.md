@@ -544,7 +544,11 @@ _Checked 19.12.2026 on the branch for https://github.com/crack666/smart_file_org
 - Since the same day `sfo plan add` takes copies the library holds and disposable files into a plan on request
   (https://github.com/crack666/smart_file_organizer/issues/136), and the output names the folder the files end up in
   (`destination_relative`), the same whoever decided (https://github.com/crack666/smart_file_organizer/issues/137).
-- Open: the run on a drive of the person, with the real model.
+- The run on real files of the person, with the real model, was done from 21.12. to 26.12.2026 (until then this line said
+  "Open: the run on a drive of the person, with the real model"): one folder of 107 files on a network share against a
+  library of 8,906. After the first yes 54 files were copied, after the second 69 went into the hold folder (the 54
+  originals, 1 file the library held, 14 disposable); 38 stayed. Checksums taken outside sfo before and after were equal
+  for all 69, the 38 kept size and time. The dry run of `undo` would take all 69 back. `purge` is left to the person.
 
 ### Known limits
 
