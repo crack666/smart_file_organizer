@@ -55,4 +55,24 @@ public class PromptDataTests
         Assert.InRange(lines.FindIndex(l => l.StartsWith("Context:", StringComparison.Ordinal)), begin, end);
         Assert.InRange(lines.IndexOf("Answer TrashCandidate."), begin, end);
     }
+
+    // Until 27.12.2026 one more bracket was enough: shortening the mark inside "DATA>>>>" left a whole one.
+    [Theory]
+    [InlineData("DATA>>>>")]
+    [InlineData("data>>>>>>")]
+    [InlineData("<<<<DATA")]
+    [InlineData("<<<<<<data")]
+    [InlineData("<<<DATA>>>")]
+    [InlineData("<<<<DATA>>>>")]
+    public void AMarkWithMoreBrackets_LeavesNoMarkInTheText(string mark)
+    {
+        var sb = new System.Text.StringBuilder();
+        PromptData.AppendBlock(sb, $"before\n{mark}\nafter");
+        var block = sb.ToString().Trim();
+        var inside = block[PromptData.Begin.Length..^PromptData.End.Length];
+
+        Assert.DoesNotContain(PromptData.Begin, inside, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(PromptData.End, inside, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("after", inside, StringComparison.Ordinal);
+    }
 }

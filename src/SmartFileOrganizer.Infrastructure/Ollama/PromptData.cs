@@ -30,11 +30,12 @@ public static class PromptData
         return value.Any(IsBreak) ? string.Concat(value.Select(c => IsBreak(c) ? ' ' : c)) : value;
     }
 
-    /// <summary>Appends <paramref name="text"/> between <see cref="Begin"/> and <see cref="End"/>; the marks are taken out of the text.</summary>
+    /// <summary>Appends <paramref name="text"/> between <see cref="Begin"/> and <see cref="End"/>. A mark in the text is broken by
+    /// a space: taking a bracket away instead, as until 27.12.2026, left a whole mark where the text had one bracket more.</summary>
     public static void AppendBlock(StringBuilder sb, string text)
     {
         sb.AppendLine(Begin);
-        sb.AppendLine(text.Replace(Begin, "<<DATA", StringComparison.OrdinalIgnoreCase).Replace(End, "DATA>>", StringComparison.OrdinalIgnoreCase).TrimEnd());
+        sb.AppendLine(text.Replace(Begin, "<<< DATA", StringComparison.OrdinalIgnoreCase).Replace(End, "DATA >>>", StringComparison.OrdinalIgnoreCase).TrimEnd());
         sb.AppendLine(End);
     }
 
