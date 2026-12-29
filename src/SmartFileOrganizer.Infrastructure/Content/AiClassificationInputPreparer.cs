@@ -53,6 +53,18 @@ public class AiClassificationInputPreparer : IClassificationInputPreparer
     private static readonly HashSet<string> RasterVisionExtensions =
         [".jpg", ".jpeg", ".png", ".gif", ".webp"];
 
+    /// <summary>
+    /// Whether a vision model can look at the pixels. The first bytes decide where they name an image format, else the
+    /// extension. Until 29.12.2026 only the extension did: a <c>.jfif</c> or a <c>.dat</c> holding a JPEG was judged
+    /// without its picture, and a HEIC named <c>.jpg</c> was sent although no server decodes it.
+    /// </summary>
+    private static bool IsVisionFormat(string ext, string? format) => format switch
+    {
+        "jpeg" or "png" or "gif" or "webp" => true,
+        "tiff" or "bmp" or "heif" or "avif" => false,
+        _ => RasterVisionExtensions.Contains(ext)
+    };
+
     /// <summary>Characters of embedded PDF text for the second call of a check.</summary>
     public const int MaxPdfTextCharsExtended = 24_000;
 
@@ -114,7 +126,7 @@ public class AiClassificationInputPreparer : IClassificationInputPreparer
         {
             switch (Route(file.FileType, format))
             {
-                case Kind.Image: await AddImageAsync(file, ext, ev, ct); break;
+                case Kind.Image: await AddImageAsync(file, ext, format, ev, ct); break;
                 case Kind.Video: await AddVideoAsync(file, ev, ct); break;
                 case Kind.Audio: AddAudio(file, ext, ev); break;
                 case Kind.Archive: AddArchive(file, ext, format, ev, ct); break;
@@ -162,7 +174,7 @@ public class AiClassificationInputPreparer : IClassificationInputPreparer
 
     // ─── Images ──────────────────────────────────────────────────────────────
 
-    private async Task AddImageAsync(FileNode file, string ext, Evidence ev, CancellationToken ct)
+    private async Task AddImageAsync(FileNode file, string ext, string? format, Evidence ev, CancellationToken ct)
     {
         if (ext == ".svg")
         {
@@ -176,9 +188,9 @@ public class AiClassificationInputPreparer : IClassificationInputPreparer
 
         AddMediaMetadata(file, ext, ev, isVideo: false);
 
-        if (!RasterVisionExtensions.Contains(ext))
+        if (!IsVisionFormat(ext, format))
         {
-            ev.Lacks($"image pixels: format {ext.TrimStart('.')} is not supported by the vision model");
+            ev.Lacks($"image pixels: format {(RasterVisionExtensions.Contains(ext) ? format : ext.TrimStart('.'))} is not supported by the vision model");
             return;
         }
         if (file.Size > _options.MaxImageUploadBytes)

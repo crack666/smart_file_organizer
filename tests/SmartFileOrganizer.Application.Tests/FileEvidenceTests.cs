@@ -186,6 +186,35 @@ public class FileEvidenceTests : IDisposable
     }
 
     [Theory]
+    [InlineData("Postkarte.jfif", FileType.Image)]
+    [InlineData("scan.jpe", FileType.Image)]
+    [InlineData("recovered.dat", FileType.Other)]
+    [InlineData("export.bmp", FileType.Image)]
+    public async Task Jpeg_UnderAnotherExtension_ReachesTheModelAsAnImage(string name, FileType type)
+    {
+        var jpeg = GeneratedFiles.JpegWithExif(new DateTime(2008, 1, 2, 3, 4, 5), "NIKON", "E4500", withGps: false);
+        await File.WriteAllBytesAsync(Path.Combine(_dir, name), jpeg);
+
+        var input = await _preparer.PrepareAsync(Node(name, type));
+
+        Assert.Equal(Convert.ToBase64String(jpeg), Assert.Single(input.Base64Images));
+        Assert.DoesNotContain(input.Missing, m => m.StartsWith("image pixels", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Heic_NamedJpg_IsNotSentAsAnImage()
+    {
+        // An ISO media file with the brand of a HEIC: no server decodes it, whatever the name says.
+        await File.WriteAllBytesAsync(Path.Combine(_dir, "IMG_0001.jpg"),
+            [0, 0, 0, 24, .. "ftypheic"u8, 0, 0, 0, 0, .. "mif1heic"u8]);
+
+        var input = await _preparer.PrepareAsync(Node("IMG_0001.jpg", FileType.Image));
+
+        Assert.Empty(input.Base64Images);
+        Assert.Contains(input.Missing, m => m.StartsWith("image pixels: format heif", StringComparison.Ordinal));
+    }
+
+    [Theory]
     [InlineData("Screenshot 2021-03-04 101112.png", 800, 1000, null, "screenshot")]
     [InlineData("Bildschirmfoto vom 2020-01-01.png", 333, 444, null, "screenshot")]
     [InlineData("image.png", 1920, 1080, null, "screenshot")]
