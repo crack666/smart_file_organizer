@@ -37,4 +37,66 @@ public partial class PlanApplyCommandTests
         Assert.Contains("held_changed", Strings(item, "reasons"));
         Assert.Contains(held, Str(item, "detail"));
     }
+
+    /// <summary>
+    /// The run is cut off right after the original went to the hold folder, and a new file takes its old name before the
+    /// next run. The journal must still know the held original, or undo and purge would never look at it again.
+    /// </summary>
+    [Fact]
+    public async Task ACutOffHold_WithANewFileAtTheOldPlace_IsStillKnown_AndComesBack()
+    {
+        var plan = await ApprovedPlanAsync();
+        var original = Hash(Invoice);
+        await OkAsync("plan", "apply", plan, "--execute");
+        var action = Id((await ActionsAsync(plan)).Single(a => Str(a, "relative_path") == "Downloads/Rechnung_Strom.pdf"));
+        var hold = Path.Combine(_tree, PlanExecutor.HoldFolderName, $"plan-{plan}", $"action-{action}", "Downloads", "Rechnung_Strom.pdf");
+        _hook = (point, path) =>
+        {
+            if (point != PlanExecutionHooks.BeforeHold || path != Invoice) return;
+            File.Move(Invoice, hold);
+            throw new SimulatedCrash();
+        };
+        await SfoAsync("plan", "apply", plan, "--remove-sources", "--execute");
+        _hook = null;
+        File.WriteAllText(Invoice, "a new invoice under the old name");
+
+        var undo = await SfoAsync("plan", "undo", plan, "--execute");
+        Assert.Contains("original_occupied", undo.Stdout);
+        Assert.Equal(original, Hash(hold));
+        Assert.Equal("a new invoice under the old name", File.ReadAllText(Invoice));
+
+        File.Delete(Invoice);
+        await OkAsync("plan", "undo", plan, "--execute");
+        Assert.Equal(original, Hash(Invoice));
+    }
+
+    /// <summary>
+    /// Another medium under the same path (a second stick on the same drive letter) shows neither the original nor the
+    /// held file. That says nothing about the step, so it stays open until the right medium is back.
+    /// </summary>
+    [Fact]
+    public async Task ACutOffHold_WhileAnotherMediumLiesAtTheRoot_IsNotJudged()
+    {
+        var plan = await ApprovedPlanAsync();
+        var tree = Snapshot(_tree);
+        await OkAsync("plan", "apply", plan, "--execute");
+        var action = Id((await ActionsAsync(plan)).Single(a => Str(a, "relative_path") == "Downloads/Rechnung_Strom.pdf"));
+        _hook = (point, path) =>
+        {
+            if (point != PlanExecutionHooks.BeforeHold || path != Invoice) return;
+            File.Move(Invoice, Path.Combine(_tree, PlanExecutor.HoldFolderName, $"plan-{plan}", $"action-{action}", "Downloads", "Rechnung_Strom.pdf"));
+            throw new SimulatedCrash();
+        };
+        await SfoAsync("plan", "apply", plan, "--remove-sources", "--execute");
+        _hook = null;
+
+        Directory.Move(_tree, _tree + ".right");
+        Directory.CreateDirectory(_tree);
+        await SfoAsync("plan", "undo", plan, "--execute");
+        Directory.Delete(_tree, recursive: true);
+        Directory.Move(_tree + ".right", _tree);
+
+        await OkAsync("plan", "undo", plan, "--execute");
+        Assert.Equal(tree, Snapshot(_tree));
+    }
 }

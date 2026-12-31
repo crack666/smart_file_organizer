@@ -1129,7 +1129,7 @@ afterwards; `hash` is the full checksum it was checked with.
 
 | Code | Meaning |
 |---|---|
-| `started` | Written before the file system was touched; a step still `started` belongs to a run that was cut off and is settled by the next run. |
+| `started` | Written before the file system was touched; a step still `started` belongs to a run that was cut off and is settled by the next run. When neither the original nor the held file is there (another medium under the same path), it stays `started` until one of them is (since 31.12.2026). |
 | `done` | Finished as intended. |
 | `failed` | Not finished; `detail` says why, and what it had begun was taken back. |
 

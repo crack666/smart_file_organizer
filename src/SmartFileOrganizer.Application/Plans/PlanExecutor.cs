@@ -1084,25 +1084,25 @@ public sealed partial class PlanExecutor
     /// name is removed; a copy that carries its name and the checksum of its original counts as done; an original that
     /// is in the hold folder and no longer in its place counts as held. Nothing is lost either way, since an original
     /// is only ever renamed and a copy only ever named after its check. A step in a library that cannot be read now stays
-    /// <c>started</c> for a later run: a file that is out of reach says nothing about what happened to it.
+    /// <c>started</c> for a later run: a file that is out of reach says nothing about what happened to it. So does a step
+    /// whose original is neither in its place nor in the hold folder, as when another medium lies under the same path.
     /// </summary>
     private async Task RecoverAsync(RunState run, CancellationToken ct)
     {
         foreach (var s in run.Steps.Where(s => s.State == PlanStepState.Started).ToList())
         {
-            var (state, detail) = s.Kind switch
+            (PlanStepState State, string Detail)? settled = s.Kind switch
             {
                 PlanStepKind.Copy => await RecoverCopyAsync(s, ct),
-                PlanStepKind.Hold => !File.Exists(s.SourcePath) && File.Exists(s.HoldPath)
-                    ? (PlanStepState.Done, "Finished after an interruption: the original lies in the hold folder.")
-                    : (PlanStepState.Failed, "Interrupted before the original was moved; it is in its place."),
+                PlanStepKind.Hold => await RecoverHoldAsync(s, ct),
                 PlanStepKind.Restore => await RecoverRestoreAsync(s, ct),
                 PlanStepKind.Uncopy => !File.Exists(s.TargetPath)
                     ? (PlanStepState.Done, "Finished after an interruption.")
                     : (PlanStepState.Failed, "Interrupted; the copy is still there."),
-                PlanStepKind.Purge => !File.Exists(s.HoldPath)
-                    ? (PlanStepState.Done, "Finished after an interruption.")
-                    : (PlanStepState.Failed, "Interrupted; the held original is still there."),
+                PlanStepKind.Purge => File.Exists(s.HoldPath)
+                    ? (PlanStepState.Failed, "Interrupted; the held original is still there.")
+                    // Its folder goes only at the end of a run: without it this is not the medium the file was removed from.
+                    : Directory.Exists(Path.GetDirectoryName(s.HoldPath)) ? (PlanStepState.Done, "Finished after an interruption.") : null,
                 PlanStepKind.MakeFolder => Directory.Exists(s.SourcePath)
                     ? (PlanStepState.Done, "Finished after an interruption.")
                     : (PlanStepState.Failed, "Interrupted before the folder was made."),
@@ -1113,9 +1113,24 @@ public sealed partial class PlanExecutor
                 PlanStepKind.Notice => RecoverNotice(s),
                 _ => (PlanStepState.Failed, "Interrupted before the step was written.")
             };
+            if (settled is not { } known) continue;
             if (_plans.UnreadableRoots(run.Job, run.Libraries, LibraryPaths(s).OfType<string>()).Count > 0) continue;
-            await FinishAsync(run, s, state, detail, ct);
+            await FinishAsync(run, s, known.State, known.Detail, ct);
         }
+    }
+
+    /// <summary>
+    /// The rename is one step, so a file in the hold folder is the original, also when something new carries its old name by
+    /// now. Only when the original itself is in its place again was it not moved, or somebody put it back.
+    /// </summary>
+    private async Task<(PlanStepState, string)?> RecoverHoldAsync(PlanStep s, CancellationToken ct)
+    {
+        var inPlace = File.Exists(s.SourcePath);
+        if (!File.Exists(s.HoldPath))
+            return inPlace ? (PlanStepState.Failed, "Interrupted before the original was moved; it is in its place.") : null;
+        return inPlace && (await HashAsync(s.SourcePath, ct) == s.Hash || await HashAsync(s.HoldPath!, ct) != s.Hash)
+            ? (PlanStepState.Failed, $"Interrupted; the original is in its place, and a file lies at {s.HoldPath}.")
+            : (PlanStepState.Done, "Finished after an interruption: the original lies in the hold folder.");
     }
 
     private static (PlanStepState, string) RecoverNotice(PlanStep s)
@@ -1137,12 +1152,13 @@ public sealed partial class PlanExecutor
         return (PlanStepState.Failed, "Interrupted before a checked copy carried the target name.");
     }
 
-    private async Task<(PlanStepState, string)> RecoverRestoreAsync(PlanStep s, CancellationToken ct)
+    private async Task<(PlanStepState, string)?> RecoverRestoreAsync(PlanStep s, CancellationToken ct)
     {
         if (s.HoldPath is { } hold)
-            return !File.Exists(hold) && File.Exists(s.SourcePath)
-                ? (PlanStepState.Done, "Finished after an interruption.")
-                : (PlanStepState.Failed, "Interrupted; the original is still in the hold folder.");
+        {
+            if (File.Exists(hold)) return (PlanStepState.Failed, "Interrupted; the original is still in the hold folder.");
+            return File.Exists(s.SourcePath) ? (PlanStepState.Done, "Finished after an interruption.") : null;
+        }
         var partial = s.SourcePath + PartialSuffix;
         if (File.Exists(partial))
         {
