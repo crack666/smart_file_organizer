@@ -1,4 +1,5 @@
 using System.CommandLine;
+using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using SmartFileOrganizer.Application.Exchange;
 using SmartFileOrganizer.Application.Services;
@@ -27,7 +28,7 @@ public static class ExportCommand
         var job = JobArguments.Create("Job id (see sfo jobs).");
         var csv = new Option<string>("--csv")
         {
-            Description = "Target file of the CSV export (UTF-8 with BOM). An existing file is replaced.",
+            Description = "Target file of the CSV export (UTF-8 with BOM). An earlier export is replaced, no other file.",
             HelpName = "file"
         };
         var format = new Option<string>("--format")
@@ -38,7 +39,7 @@ public static class ExportCommand
         format.AcceptOnlyFromAmong(Csv, Jsonl);
         var outFolder = new Option<string>("--out")
         {
-            Description = "Folder of the jsonl export; created when its parent exists. Files of the same names are replaced.",
+            Description = "Folder of the jsonl export; created when its parent exists. Files of an earlier export are replaced, no others.",
             HelpName = "folder"
         };
         var read = new ReadOptions();
@@ -81,6 +82,7 @@ public static class ExportCommand
         var folder = Path.GetDirectoryName(target);
         if (folder is null || !Directory.Exists(folder))
             throw new CliFailureException(ExitCodes.Failure, ErrorCodes.PathNotFound, $"Folder of '{target}' does not exist.");
+        RequireOwn(target, line => line.TrimStart('\uFEFF').StartsWith(string.Join(',', ScanExportService.Columns.Take(4)), StringComparison.Ordinal));
 
         int rows;
         try
@@ -104,6 +106,13 @@ public static class ExportCommand
         if (!Directory.Exists(target) && (parent is null || !Directory.Exists(parent)))
             throw new CliFailureException(ExitCodes.Failure, ErrorCodes.PathNotFound, $"Neither '{target}' nor its parent folder exists.");
 
+        // All of them before the first is written, so a refused export leaves the folder as it was.
+        RequireOwn(Path.Combine(target, ExchangeFormat.JobFile), null);
+        RequireOwn(Path.Combine(target, ExchangeFormat.DirectoriesFile), line => HasFields(line, "id", "relative_path", "depth"));
+        RequireOwn(Path.Combine(target, ExchangeFormat.FilesFile), line => HasFields(line, "id", "relative_path", "size_bytes"));
+        RequireOwn(Path.Combine(target, ExchangeFormat.FindingsFile), line => HasFields(line, "key", "rank", "kind"));
+        RequireOwn(Path.Combine(target, ExchangeFormat.PlanFile), line => HasFields(line, "id", "plan_id", "kind"));
+
         ExchangeExportService.ExportSummary summary;
         try
         {
@@ -125,5 +134,57 @@ public static class ExportCommand
             () => $"{summary.Directories} directories and {summary.Files} files"
                 + (summary.Findings is { } findings ? $", {findings} findings and {summary.PlanActions} plan actions" : string.Empty)
                 + $" written to {target} ({ExchangeFormat.Name} {ExchangeFormat.Version})");
+    }
+
+    /// <summary>
+    /// An export replaces only what an earlier export wrote (or an empty file). Any other file of that name belongs to the
+    /// person and stays (since 31.12.2026; until then it was overwritten).
+    /// </summary>
+    /// <param name="isOwn">Whether the first line is one of an export; null for <c>job.json</c>, which names its format.</param>
+    private static void RequireOwn(string path, Func<string, bool>? isOwn)
+    {
+        if (!File.Exists(path)) return;
+        bool own;
+        try
+        {
+            if (isOwn is not null)
+                own = File.ReadLines(path).FirstOrDefault() is not { } first || isOwn(first);
+            else
+            {
+                using var stream = File.OpenRead(path);
+                own = stream.Length == 0;
+                if (!own)
+                {
+                    using var doc = JsonDocument.Parse(stream);
+                    own = doc.RootElement.ValueKind == JsonValueKind.Object
+                          && doc.RootElement.TryGetProperty("format", out var format) && format.ValueKind == JsonValueKind.String
+                          && format.GetString() == ExchangeFormat.Name;
+                }
+            }
+        }
+        catch (JsonException)
+        {
+            own = false;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new CliFailureException(ExitCodes.Failure, ErrorCodes.ExportFailed, ex.Message);
+        }
+        if (!own)
+            throw new CliFailureException(ExitCodes.Failure, ErrorCodes.OutputExists,
+                $"'{path}' exists and is no earlier export of sfo; it is not replaced. Name another place, or remove it yourself.");
+    }
+
+    private static bool HasFields(string line, params string[] names)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(line);
+            return doc.RootElement.ValueKind == JsonValueKind.Object && names.All(n => doc.RootElement.TryGetProperty(n, out _));
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
     }
 }

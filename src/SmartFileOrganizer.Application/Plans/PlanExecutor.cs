@@ -171,6 +171,7 @@ public sealed partial class PlanExecutor
     /// </summary>
     public async Task<PlanRunReport> ApplyAsync(long planId, PlanRunOptions options, CancellationToken ct = default)
     {
+        using var only = BeginRun(options);
         var run = await LoadAsync(planId, options, ct, ApplyTargets);
         var items = new List<PlanRunItem>();
         return await StoppableAsync(run, "apply", items, [], async () =>
@@ -340,19 +341,21 @@ public sealed partial class PlanExecutor
             return (PlanRunReason.IoError, ex.Message);
         }
 
+        // Only a file this run made is ever removed: one that appeared under the temporary name belongs to somebody else.
+        string? made = null;
         var partial = target + PartialSuffix;
         var step = await StartAsync(run, a, PlanStepKind.Copy, file.Path, target, null, file.Size, sourceHash, ct);
         try
         {
-            await CopyContentAsync(file.Path, partial, ct);
+            await CopyContentAsync(file.Path, partial, () => made = partial, ct);
             _hooks.Hit(PlanExecutionHooks.PartialWritten, partial);
 
             var copyHash = await HashAsync(partial, ct);
             var after = _hasher.Stat(file.Path);
             if (!after.Exists || after.Size != before.Size || after.LastWriteTicks != before.LastWriteTicks)
-                return await FailStepAsync(run, step, partial, PlanRunReason.SourceChanged, $"{file.Path} changed while it was copied.", ct);
+                return await FailStepAsync(run, step, made, PlanRunReason.SourceChanged, $"{file.Path} changed while it was copied.", ct);
             if (copyHash != sourceHash)
-                return await FailStepAsync(run, step, partial, PlanRunReason.HashMismatch,
+                return await FailStepAsync(run, step, made, PlanRunReason.HashMismatch,
                     $"The copy of {file.Path} read back has another checksum; it was removed.", ct);
 
             try
@@ -361,7 +364,7 @@ public sealed partial class PlanExecutor
             }
             catch (IOException) when (File.Exists(target))
             {
-                return await FailStepAsync(run, step, partial, PlanRunReason.TargetCollision, $"{target} appeared during the copy; nothing is overwritten.", ct);
+                return await FailStepAsync(run, step, made, PlanRunReason.TargetCollision, $"{target} appeared during the copy; nothing is overwritten.", ct);
             }
             _hooks.Hit(PlanExecutionHooks.Copied, target);
             await FinishAsync(run, step, PlanStepState.Done, null, ct);
@@ -369,21 +372,22 @@ public sealed partial class PlanExecutor
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return await FailStepAsync(run, step, partial, PlanRunReason.IoError, ex.Message, ct);
+            return await FailStepAsync(run, step, made, PlanRunReason.IoError, ex.Message, ct);
         }
     }
 
     private async Task<(PlanRunReason Reason, string Detail)?> FailStepAsync(
-        RunState run, PlanStep step, string partial, PlanRunReason reason, string detail, CancellationToken ct)
+        RunState run, PlanStep step, string? made, PlanRunReason reason, string detail, CancellationToken ct)
     {
         // With a root away the unfinished copy cannot be removed: the step stays open and the next run removes it.
         EnsureReachable(run, step.ActionId);
-        TryDeleteFile(partial);
+        if (made is not null) TryDeleteFile(made);
         await FinishAsync(run, step, PlanStepState.Failed, $"{reason.ToCode()}: {detail}", ct);
         return (reason, detail);
     }
 
-    private static async Task CopyContentAsync(string source, string partial, CancellationToken ct)
+    /// <param name="made">Called once the file at <paramref name="partial"/> is this run's own.</param>
+    private static async Task CopyContentAsync(string source, string partial, Action made, CancellationToken ct)
     {
         await using (var input = new FileStream(source, new FileStreamOptions
         {
@@ -396,6 +400,7 @@ public sealed partial class PlanExecutor
             Options = FileOptions.WriteThrough | FileOptions.Asynchronous, PreallocationSize = 0
         }))
         {
+            made();
             await input.CopyToAsync(output, ct);
             await output.FlushAsync(ct);
         }
@@ -428,6 +433,7 @@ public sealed partial class PlanExecutor
     /// </summary>
     public async Task<PlanRunReport> RemoveSourcesAsync(long planId, PlanRunOptions options, CancellationToken ct = default)
     {
+        using var only = BeginRun(options);
         var run = await LoadAsync(planId, options, ct, RemoveTargets);
         var items = new List<PlanRunItem>();
         var emptied = new SortedSet<string>(StringComparer.Ordinal);
@@ -628,6 +634,7 @@ public sealed partial class PlanExecutor
     /// </summary>
     public async Task<PlanRunReport> UndoAsync(long planId, PlanRunOptions options, CancellationToken ct = default)
     {
+        using var only = BeginRun(options);
         var run = await LoadAsync(planId, options, ct, UndoTargets);
         var items = new List<PlanRunItem>();
         return await StoppableAsync(run, "undo", items, [], async () =>
@@ -751,8 +758,7 @@ public sealed partial class PlanExecutor
                     }
                     var step = await StartAsync(run, a, PlanStepKind.Restore, source, target, null, h.Bytes, h.Hash, ct);
                     open = step;
-                    unfinished = partial;
-                    await CopyContentAsync(target, partial, ct);
+                    await CopyContentAsync(target, partial, () => unfinished = partial, ct);
                     _hooks.Hit(PlanExecutionHooks.PartialWritten, partial);
                     if (await HashAsync(partial, ct) != h.Hash)
                     {
@@ -870,6 +876,9 @@ public sealed partial class PlanExecutor
             if (!File.Exists(target) || await HashAsync(c.SourcePath, ct) != c.Hash || await HashAsync(target, ct) != c.Hash
                 || SameFile(c.SourcePath, target) is not null)
                 continue;
+            // Between two runs another action may have found the content here and given its original away for it: it stays.
+            if ((await _journal.GetMovedToAsync(target, ct)).Any(o => o.PlanId != run.Plan.Id || o.ActionId != a.Id))
+                continue;
             var step = await StartAsync(run, a, PlanStepKind.Uncopy, c.SourcePath, target, null, c.Bytes, c.Hash, ct);
             try
             {
@@ -895,6 +904,7 @@ public sealed partial class PlanExecutor
     /// </summary>
     public async Task<PlanRunReport> PurgeAsync(long planId, PlanRunOptions options, CancellationToken ct = default)
     {
+        using var only = BeginRun(options);
         var run = await LoadAsync(planId, options, ct, PurgeTargets);
         var items = new List<PlanRunItem>();
         return await StoppableAsync(run, "purge", items, [], async () =>
@@ -946,11 +956,18 @@ public sealed partial class PlanExecutor
                 : !File.Exists(target) ? PlanRunReason.TargetMissing
                 : await HashAsync(target, ct) != h.Hash ? PlanRunReason.TargetChanged
                 : SameFile(h.HoldPath!, target);
+            var why = $"{target} is not a checked copy of it";
+            // What was changed in the hold folder exists nowhere else: neither the copy nor the decision was about it.
+            if (refuse is null && File.Exists(h.HoldPath) && await HashAsync(h.HoldPath!, ct) != h.Hash)
+            {
+                refuse = PlanRunReason.HeldChanged;
+                why = "it is no longer the file that was put there, or cannot be read";
+            }
             if (refuse is { } r)
             {
                 EnsureReachable(run, a.Id);
                 if (!reasons.Contains(r.ToCode())) reasons.Add(r.ToCode());
-                details.Add($"{h.HoldPath} stays: {target} is not a checked copy of it.");
+                details.Add($"{h.HoldPath} stays: {why}.");
                 continue;
             }
             var step = await StartAsync(run, a, PlanStepKind.Purge, h.SourcePath, target, h.HoldPath, h.Bytes, h.Hash, ct);
@@ -1037,6 +1054,15 @@ public sealed partial class PlanExecutor
                                                             && PathComparer.Equals(s.HoldPath, hold.HoldPath));
     }
 
+    /// <summary>
+    /// One run at a time changes files: a second one would take the open step of the first for one that was cut off, remove
+    /// its unfinished copy and settle its journal. A dry run changes nothing and needs no turn.
+    /// </summary>
+    private IDisposable? BeginRun(PlanRunOptions options) => !options.Execute
+        ? null
+        : _journal.TryBeginRun() ?? throw new PlanException(PlanFailure.RunActive,
+            "Another run is changing files with this database. Nothing was done; run the command again when it has ended.");
+
     /// <param name="targets">The library paths the run works on per action; the roots are then checked before anything else.
     /// Null for a look at the journal alone, which needs no drive.</param>
     private async Task<RunState> LoadAsync(long planId, PlanRunOptions options, CancellationToken ct,
@@ -1077,25 +1103,25 @@ public sealed partial class PlanExecutor
     /// name is removed; a copy that carries its name and the checksum of its original counts as done; an original that
     /// is in the hold folder and no longer in its place counts as held. Nothing is lost either way, since an original
     /// is only ever renamed and a copy only ever named after its check. A step in a library that cannot be read now stays
-    /// <c>started</c> for a later run: a file that is out of reach says nothing about what happened to it.
+    /// <c>started</c> for a later run: a file that is out of reach says nothing about what happened to it. So does a step
+    /// whose original is neither in its place nor in the hold folder, as when another medium lies under the same path.
     /// </summary>
     private async Task RecoverAsync(RunState run, CancellationToken ct)
     {
         foreach (var s in run.Steps.Where(s => s.State == PlanStepState.Started).ToList())
         {
-            var (state, detail) = s.Kind switch
+            (PlanStepState State, string Detail)? settled = s.Kind switch
             {
                 PlanStepKind.Copy => await RecoverCopyAsync(s, ct),
-                PlanStepKind.Hold => !File.Exists(s.SourcePath) && File.Exists(s.HoldPath)
-                    ? (PlanStepState.Done, "Finished after an interruption: the original lies in the hold folder.")
-                    : (PlanStepState.Failed, "Interrupted before the original was moved; it is in its place."),
+                PlanStepKind.Hold => await RecoverHoldAsync(s, ct),
                 PlanStepKind.Restore => await RecoverRestoreAsync(s, ct),
                 PlanStepKind.Uncopy => !File.Exists(s.TargetPath)
                     ? (PlanStepState.Done, "Finished after an interruption.")
                     : (PlanStepState.Failed, "Interrupted; the copy is still there."),
-                PlanStepKind.Purge => !File.Exists(s.HoldPath)
-                    ? (PlanStepState.Done, "Finished after an interruption.")
-                    : (PlanStepState.Failed, "Interrupted; the held original is still there."),
+                PlanStepKind.Purge => File.Exists(s.HoldPath)
+                    ? (PlanStepState.Failed, "Interrupted; the held original is still there.")
+                    // Its folder goes only at the end of a run: without it this is not the medium the file was removed from.
+                    : Directory.Exists(Path.GetDirectoryName(s.HoldPath)) ? (PlanStepState.Done, "Finished after an interruption.") : null,
                 PlanStepKind.MakeFolder => Directory.Exists(s.SourcePath)
                     ? (PlanStepState.Done, "Finished after an interruption.")
                     : (PlanStepState.Failed, "Interrupted before the folder was made."),
@@ -1106,9 +1132,24 @@ public sealed partial class PlanExecutor
                 PlanStepKind.Notice => RecoverNotice(s),
                 _ => (PlanStepState.Failed, "Interrupted before the step was written.")
             };
+            if (settled is not { } known) continue;
             if (_plans.UnreadableRoots(run.Job, run.Libraries, LibraryPaths(s).OfType<string>()).Count > 0) continue;
-            await FinishAsync(run, s, state, detail, ct);
+            await FinishAsync(run, s, known.State, known.Detail, ct);
         }
+    }
+
+    /// <summary>
+    /// The rename is one step, so a file in the hold folder is the original, also when something new carries its old name by
+    /// now. Only when the original itself is in its place again was it not moved, or somebody put it back.
+    /// </summary>
+    private async Task<(PlanStepState, string)?> RecoverHoldAsync(PlanStep s, CancellationToken ct)
+    {
+        var inPlace = File.Exists(s.SourcePath);
+        if (!File.Exists(s.HoldPath))
+            return inPlace ? (PlanStepState.Failed, "Interrupted before the original was moved; it is in its place.") : null;
+        return inPlace && (await HashAsync(s.SourcePath, ct) == s.Hash || await HashAsync(s.HoldPath!, ct) != s.Hash)
+            ? (PlanStepState.Failed, $"Interrupted; the original is in its place, and a file lies at {s.HoldPath}.")
+            : (PlanStepState.Done, "Finished after an interruption: the original lies in the hold folder.");
     }
 
     private static (PlanStepState, string) RecoverNotice(PlanStep s)
@@ -1130,12 +1171,13 @@ public sealed partial class PlanExecutor
         return (PlanStepState.Failed, "Interrupted before a checked copy carried the target name.");
     }
 
-    private async Task<(PlanStepState, string)> RecoverRestoreAsync(PlanStep s, CancellationToken ct)
+    private async Task<(PlanStepState, string)?> RecoverRestoreAsync(PlanStep s, CancellationToken ct)
     {
         if (s.HoldPath is { } hold)
-            return !File.Exists(hold) && File.Exists(s.SourcePath)
-                ? (PlanStepState.Done, "Finished after an interruption.")
-                : (PlanStepState.Failed, "Interrupted; the original is still in the hold folder.");
+        {
+            if (File.Exists(hold)) return (PlanStepState.Failed, "Interrupted; the original is still in the hold folder.");
+            return File.Exists(s.SourcePath) ? (PlanStepState.Done, "Finished after an interruption.") : null;
+        }
         var partial = s.SourcePath + PartialSuffix;
         if (File.Exists(partial))
         {

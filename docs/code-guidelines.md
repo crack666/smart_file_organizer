@@ -55,7 +55,7 @@
 
 ## AI integration rules
 
-- Ollama calls stay behind a dedicated service abstraction
+- model calls (OpenAI-compatible server or Ollama) stay behind a dedicated service abstraction
 - prompts should remain centralized and maintainable
 - parse model output defensively
 - AI failures must degrade gracefully without breaking the scan pipeline

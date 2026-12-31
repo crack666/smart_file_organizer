@@ -124,9 +124,9 @@ Benefits:
 
 Current state:
 
-- the product now queries available local models from Ollama
-- the chosen model can be warmed explicitly and kept loaded longer via `keep_alive`
-- classification uses multimodal `/api/chat` requests instead of metadata-only `/api/generate`
+- the product queries the available models from the server (`/v1/models`, on Ollama `/api/tags`)
+- the chosen model can be warmed explicitly and kept loaded longer via `keep_alive` (Ollama only)
+- classification uses multimodal chat requests (`/v1/chat/completions`, on Ollama `/api/chat`) instead of metadata-only `/api/generate`
 
 ### Important design choice
 
@@ -253,7 +253,8 @@ Decided 12.11.2026 in
 Old drives hold keys, password lists, private messages, ID scans, financial
 and health records. Two kinds of reader see the results:
 
-- **Local:** the Ollama model on this machine, and the user at the GUI. They
+- **Local:** the model behind the configured server, and the user at the GUI (until 31.12.2026 this said "the Ollama
+  model on this machine"; a server such as LiteLLM can also pass requests on to a cloud, so name a local model). They
   may read the content of any file.
 - **External:** anything that receives output of the tool, in particular a
   model outside the machine that drives the tool through the CLI, and anyone

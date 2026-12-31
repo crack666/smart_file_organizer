@@ -46,6 +46,7 @@ public static class ErrorCodes
     public const string TruthInvalid = "truth_invalid";
     public const string RunNotFound = "run_not_found";
     public const string OutputNotEmpty = "output_not_empty";
+    public const string OutputExists = "output_exists";
     public const string BundleNotFound = "bundle_not_found";
     public const string PatternsInvalid = "patterns_invalid";
     public const string LibraryPatternsInvalid = "library_patterns_invalid";
@@ -58,6 +59,7 @@ public static class ErrorCodes
     public const string LibraryInvalid = "library_invalid";
     public const string LibraryUnreachable = "library_unreachable";
     public const string RootUnreachable = "root_unreachable";
+    public const string PlanRunActive = "plan_run_active";
     public const string ImportInvalid = "import_invalid";
     public const string PlanRunIncomplete = "plan_run_incomplete";
     public const string PlacementRefused = "placement_refused";

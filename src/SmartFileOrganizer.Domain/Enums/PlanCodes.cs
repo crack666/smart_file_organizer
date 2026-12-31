@@ -79,6 +79,9 @@ public enum PlanProblem
     /// <summary>The target lies in the user profile, on the system drive or in a place named in <c>Plan:ProtectedPlaces</c>.</summary>
     [JsonStringEnumMemberName("target_protected")] TargetProtected,
 
+    /// <summary>A name in the target is none the file system keeps: Windows reads it as a stream, a device or another name.</summary>
+    [JsonStringEnumMemberName("target_name_invalid")] TargetNameInvalid,
+
     /// <summary>The source lies in a library; a library is only read, never a source.</summary>
     [JsonStringEnumMemberName("source_in_library")] SourceInLibrary,
 
@@ -236,7 +239,7 @@ public enum PlanRunReason
     /// <summary>Taking back: another action gave its original away for the file at the target, so the copy stays.</summary>
     [JsonStringEnumMemberName("target_in_use")] TargetInUse,
 
-    /// <summary>Taking back: the held original no longer has its checksum.</summary>
+    /// <summary>Taking back or emptying the hold folder: the held original no longer has its checksum; it stays there.</summary>
     [JsonStringEnumMemberName("held_changed")] HeldChanged,
 
     /// <summary>Taking back: the original was removed for good and no checked copy is left to copy it back from.</summary>

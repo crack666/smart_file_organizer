@@ -1099,8 +1099,9 @@ and skip an action in `sfo plan approve`. `leave` has none.
 |---|---|
 | `no_target` | The kind needs a target and there is none. |
 | `target_outside_library` | The target does not lie below the root of a library of the plan. |
-| `target_in_source` | The target lies in the scanned source, or inside the source of the action. |
-| `target_protected` | The target lies in the user profile, on the system drive, or in a place of `Plan:ProtectedPlaces`. |
+| `target_in_source` | The target lies in the scanned source, or inside the source of the action; also when a link or junction of the library leads there (since 31.12.2026). |
+| `target_protected` | The target lies in the user profile, on the system drive, or in a place of `Plan:ProtectedPlaces`; also when a link inside the library leads there (since 31.12.2026). |
+| `target_name_invalid` | A name in the target is not one Windows keeps as it is: `:` (a stream of another file), `* ? " < > \|`, a control character, a dot or space at the end, a device (`NUL`, `con.pdf`). The copy would not lie where the plan says (since 31.12.2026). |
 | `source_in_library` | The source lies in a library; a library is never a source. |
 | `source_in_managed_area` | A move, quarantine or removal (`delete_source`, `discard`) of something in a managed area (`Plan:ManagedAreas`), where nothing is moved, renamed or removed. |
 | `already_in_library` | A move or copy of content some library holds already. |
@@ -1129,7 +1130,7 @@ afterwards; `hash` is the full checksum it was checked with.
 
 | Code | Meaning |
 |---|---|
-| `started` | Written before the file system was touched; a step still `started` belongs to a run that was cut off and is settled by the next run. |
+| `started` | Written before the file system was touched; a step still `started` belongs to a run that was cut off and is settled by the next run. When neither the original nor the held file is there (another medium under the same path), it stays `started` until one of them is (since 31.12.2026). |
 | `done` | Finished as intended. |
 | `failed` | Not finished; `detail` says why, and what it had begun was taken back. |
 
@@ -1158,7 +1159,7 @@ the plan run again before every action) and state codes (an action named by `--a
 | `identity_unknown` | The file system cannot tell whether source and target are one file; treated like `same_file`. |
 | `other_volume` | The hold folder would lie on another drive than the original; an original is only ever renamed. |
 | `original_occupied` | Undo: something lies at the place of the original; it is not overwritten. |
-| `held_changed` | Undo: the held original no longer has its checksum. |
+| `held_changed` | Undo, and since 31.12.2026 purge: the held original no longer has its checksum, or cannot be read. It stays in the hold folder. |
 | `not_undoable` | Undo: the original was removed for good and no checked copy is left to copy back, or it is not back, so its copy stays. |
 | `io_error` | The file system refused (access, full disk, a path too long); `detail` has the message. |
 

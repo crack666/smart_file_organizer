@@ -35,6 +35,12 @@ public interface IPlanRepository
 /// </summary>
 public interface IPlanJournal
 {
+    /// <summary>
+    /// The right to change files, for one run at a time per database; null while another run holds it, in this process or
+    /// another one. Given back when disposed, and by the operating system when the process ends.
+    /// </summary>
+    IDisposable? TryBeginRun();
+
     /// <summary>Writes a step as started and sets its id; to be called before the file system is touched.</summary>
     Task<PlanStep> StartAsync(PlanStep step, CancellationToken ct = default);
 

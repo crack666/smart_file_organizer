@@ -1120,7 +1120,8 @@ A path that is neither a directory nor a file of the job fails with `path_not_fo
 ### `sfo export <job> --csv <file>`
 
 Writes every file of the job as CSV (UTF-8 with BOM, the columns of `ScanExportService`) and
-nothing else. An existing file is replaced. `--include-sensitive` as above. The column `suggested_target`
+nothing else. An earlier CSV export is replaced; any other existing file stays and the command ends with `output_exists`
+(since 31.12.2026; until then it was overwritten). `--include-sensitive` as above. The column `suggested_target`
 stays for sheets that address columns by position and is always empty (deprecated, see `sfo show`).
 File type, status, category and importance are the codes of the exchange format (`document`, `ai_analyzed`,
 `review_needed`, `medium`); until 23.11.2026 the CSV, like the files of `sfo findings show`, wrote the enum names
@@ -1130,7 +1131,7 @@ File type, status, category and importance are the codes of the exchange format 
 { "job_id": 7, "path": "/home/me/usb-stick.csv", "rows": 1830, "include_sensitive": false }
 ```
 
-Errors: `job_not_found` (1), `path_not_found` (1, the target folder does not exist),
+Errors: `job_not_found` (1), `path_not_found` (1, the target folder does not exist), `output_exists` (1),
 `export_failed` (1, the file could not be written).
 
 ### `sfo export <job> --format jsonl --out <folder>`
@@ -1139,8 +1140,9 @@ Writes the job in the open exchange format ([data-format.md](data-format.md)): `
 `files.jsonl` in `<folder>`, one directory or file per line with verdict, result, facts and comparison state, and
 for a source also `findings.jsonl` (every finding in every state, with the ids of its files and folder) and
 `plan.jsonl` (every action of every plan of the job, with its state), each line valid against its schema under
-`schemas/exchange/v1/` (format 1.1 since 23.11.2026; 1.0 had no findings and plan). The folder is created when its parent exists; files of
-the same names are replaced, nothing else in it is touched. `--out` alone also selects `jsonl`. Every file and
+`schemas/exchange/v1/` (format 1.1 since 23.11.2026; 1.0 had no findings and plan). The folder is created when its parent exists; files an
+earlier export wrote are replaced, nothing else in it is touched. A file of one of these names that is no export stays, and
+nothing is written (`output_exists`, since 31.12.2026; until then it was overwritten). `--out` alone also selects `jsonl`. Every file and
 folder passes the same guard as `sfo files` and `sfo dirs` (`--include-sensitive` as above).
 
 ```json
@@ -1150,7 +1152,7 @@ folder passes the same guard as `sfo files` and `sfo dirs` (`--include-sensitive
 ```
 
 Errors: `usage` (2, `--format jsonl` without `--out`, or `--csv` and `--out` together), `job_not_found` (1),
-`path_not_found` (1, neither the folder nor its parent exists), `export_failed` (1).
+`path_not_found` (1, neither the folder nor its parent exists), `output_exists` (1), `export_failed` (1).
 
 ### `sfo import-results <job> <files.jsonl>`
 
@@ -1235,7 +1237,7 @@ Suggests a target structure and, with `--out`, writes it as a target file.
 
 | Option | Meaning |
 |---|---|
-| `--out <file>` | Write the target file here (replaced if it exists). Refused inside the job's folder. |
+| `--out <file>` | Write the target file here. An earlier target structure is replaced, any other file stays (`output_exists`, since 31.12.2026). Refused inside the job's folder. |
 | `--root <folder>` | Folder the targets go under, written into the file. Default: empty. |
 | `--lang <en\|de>` | Language of folder names when the rules build the structure. Default `en`. |
 | `--no-model`, `--model`, `--refresh`, `--words` | As for `review`. |
@@ -2386,6 +2388,11 @@ ended with exit code 0 and every action `skipped` with `source_missing`.
 
 **What this can remove, and what guards it.**
 
+- One run at a time changes files with a database (since 31.12.2026): a second `--execute`, also from the GUI, ends with
+  `plan_run_active` and does nothing. The lock is the open file `<database>.run-lock`; a crash releases it.
+- A copy has the content, the name and the modification time of its original, nothing else: creation time, attributes,
+  permissions and further NTFS streams (a resource fork of an old Mac, the mark of a download) stay with the original
+  and go with it when it is purged.
 - Only confirmed actions run (`sfo plan approve`); before each one the checks of the plan run again. A sensitive
   action runs only when named by `--action`, never in a run over the whole plan.
 - An original is never removed in the same step as its copy is written. Step 1 copies under a temporary name, reads
@@ -2399,7 +2406,8 @@ ended with exit code 0 and every action `skipped` with `source_missing`.
   where `undo` puts it back. Only `purge` removes it for good, and only while the copy at the target still has its
   checksum: the last copy of anything is never removed, except a `discard`, which has no copy by intent and is removed
   by `purge` as it is. The hold folder lies in the job root, **on the drive of the source: holding frees no room there,
-  only `purge` does** (`held` in the result says how much). A new scan of the source
+  only `purge` does** (`held` in the result says how much). `purge` reads each held file whole first: one that was
+  changed in the hold folder stays (`held_changed`, since 31.12.2026; until then it was removed with the change). A new scan of the source
   leaves it out (since https://github.com/crack666/smart_file_organizer/issues/86; until then a new scan counted the
   held originals as content). Deleting the job drops the journal but not the hold folder; the move history of
   `sfo where` stays.
@@ -2465,8 +2473,8 @@ do (`would_write`, `would_remove`), counting the originals it would take away or
 no change is not listed. A folder that holds only its notice counts as left empty.
 
 Errors: `plan_run_incomplete` (1, with the result: an action failed or an undo or purge was partial), `plan_not_found`
-(1), `action_not_found` (1), `root_unreachable` (1, the source or a library cannot be read; with the result when the run
-had begun).
+(1), `action_not_found` (1), `plan_run_active` (1), `root_unreachable` (1, the source or a library cannot be read; with the
+result when the run had begun).
 
 ### `sfo plan undo <plan>`
 
@@ -2631,7 +2639,7 @@ lines when it starts or stops waiting for the model server (see `sfo analyze`); 
 | Code | Meaning | `error.code` |
 |---|---|---|
 | 0 | Done | |
-| 1 | The command ran but could not do its job | `job_not_found`, `path_not_found`, `scan_failed`, `scan_not_completed`, `wrong_role`, `compare_incomplete`, `comparison_not_found`, `database_error`, `model_missing`, `rules_invalid`, `words_invalid`, `output_inside_job`, `export_failed`, `truth_invalid`, `run_not_found`, `output_not_empty`, `bundle_not_found`, `patterns_invalid`, `library_patterns_invalid`, `settings_invalid`, `finding_not_found`, `targets_invalid`, `plan_not_found`, `action_not_found`, `plan_change_refused`, `library_invalid`, `import_invalid`, `plan_run_incomplete`, `library_unreachable`, `root_unreachable`, `placement_refused`, `inventory_invalid`, `internal_error` |
+| 1 | The command ran but could not do its job | `job_not_found`, `path_not_found`, `scan_failed`, `scan_not_completed`, `wrong_role`, `compare_incomplete`, `comparison_not_found`, `database_error`, `model_missing`, `rules_invalid`, `words_invalid`, `output_inside_job`, `export_failed`, `truth_invalid`, `run_not_found`, `output_not_empty`, `output_exists`, `bundle_not_found`, `patterns_invalid`, `library_patterns_invalid`, `settings_invalid`, `finding_not_found`, `targets_invalid`, `plan_not_found`, `action_not_found`, `plan_change_refused`, `library_invalid`, `import_invalid`, `plan_run_incomplete`, `plan_run_active`, `library_unreachable`, `root_unreachable`, `placement_refused`, `inventory_invalid`, `internal_error` |
 | 2 | Wrong invocation: unknown command or option, missing or invalid value; a model connection that cannot be used as set (unknown provider or profile, address without `http://`) | `usage`, `settings_invalid` |
 | 3 | Model server not reachable | `ollama_unavailable` |
 | 4 | The model server went away during `sfo analyze` or `sfo eval` and did not come back within `ModelServer.MaxWaitMinutes`; open items stay open, run the command again | `model_server_lost` |

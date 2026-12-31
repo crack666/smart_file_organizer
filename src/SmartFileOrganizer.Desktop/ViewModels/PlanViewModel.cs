@@ -1152,7 +1152,9 @@ public partial class PlanViewModel : ViewModelBase
         ? "Quelle oder Bibliothek ist nicht erreichbar (Freigabe nicht verbunden, Laufwerk nicht angesteckt?). "
           + (away.Report is null ? "Nichts wurde verändert. " : $"Angehalten nach {away.Report.Items.Count} Aktionen, der nächste Lauf macht dort weiter. ")
           + ex.Message
-        : ex.Message;
+        : ex is PlanException { Failure: PlanFailure.RunActive }
+            ? "Ein anderer Lauf verändert gerade Dateien mit dieser Datenbank (zweites Fenster oder sfo?). Nichts wurde verändert; nach dessen Ende noch einmal starten."
+            : ex.Message;
 
     /// <summary>What lies in the bin of the plan now, for the line beside "Papierkorb leeren".</summary>
     [ObservableProperty] private string _binHeldText = string.Empty;

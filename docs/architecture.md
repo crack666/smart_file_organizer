@@ -11,7 +11,7 @@ The repository is intentionally split into focused layers.
   - `Evaluation/`: truth files, scoring against them (`CorpusEvaluator`), test cases from corrections (`EvalCaseService`), stored runs and comparison (`EvalRunService`), scripted answers instead of Ollama; see [evaluation.md](evaluation.md)
   - `Bundles/`: the bundle builder (`BundleBuilder`, `EventGrouper`, `FileNameDates`) and its shipped `bundle-patterns.json` (embedded); see [bundles.md](bundles.md)
 - `src/SmartFileOrganizer.Infrastructure`
-  - persistence and schema migrations, filesystem access, Ollama HTTP integration
+  - persistence and schema migrations, filesystem access, HTTP integration of the model server (OpenAI-compatible by default, or Ollama)
   - `Content/`: UI-free file evidence extraction (`FileContentExtractor`), metadata readers (`MediaMetadataReader`, `AudioMetadataReader`, `OfficePropertiesReader`, `ArchiveListingReader`, `FileSignature`), optional video frames (`VideoFrameExtractor`), the model input builder (`AiClassificationInputPreparer`) and the checksums for the library comparison (`ContentHasher`)
   - `Evaluation/`: generator of the small evaluation corpus (`SmallCorpusGenerator`) with minimal PNG and PDF writers
 - `src/SmartFileOrganizer.Scanning`
@@ -34,7 +34,7 @@ The repository is intentionally split into focused layers.
 
 ## Design intent
 
-The UI must not own scanning, SQL generation, or Ollama HTTP logic. Those responsibilities live behind services and repositories so they remain testable and replaceable.
+The UI must not own scanning, SQL generation, or the HTTP logic of the model server. Those responsibilities live behind services and repositories so they remain testable and replaceable.
 
 Everything except views, view models and bitmap conversion must run without Avalonia, so that a CLI or a test can scan and analyse with the same code the GUI uses.
 
@@ -516,6 +516,11 @@ before the first action, and again wherever an action would be passed over or fa
 away throws `PlanFailure.RootUnreachable` (`root_unreachable`): no action is judged by files that are only out of reach,
 a step begun stays `started` for the next run, and a stop in the middle carries the report of what was done.
 
+**One run at a time, real places.** Since 31.12.2026 a run that executes holds `IPlanJournal.TryBeginRun` (a file beside
+the database, opened exclusively); a second one gets `PlanFailure.RunActive`, because it would settle the open step of the
+first as if that had been cut off. `RealPlace` follows the links on the way to a target, so `PlanChecks` refuses a target
+that lies in the library by its name only. Junctions on a share are not followed: they name folders of the server.
+
 **What the person saw.** The GUI passes the actions of its confirmation with kind and target (`PlanRunOptions.Shown`,
 `PlanSelection.Shown`; before a purge also count and size of the held files), since 23.12.2026
 (https://github.com/crack666/smart_file_organizer/issues/151). Only these run or are released, and one that is another by
@@ -663,7 +668,7 @@ call) or `model`.
    needs a new scan (or a new job) to get `dump` verdicts. The bundles split a dump the same way, but
    count a folder no pattern names as noise ([bundles.md](bundles.md#worth-keeping-and-noise)); the
    verdict judges it, because a folder of its own name may hold anything.
-4. Directories are processed level by level from the root. What no rule decides goes to Ollama in
+4. Directories are processed level by level from the root. What no rule decides goes to the model in
    parallel (`PreAssessDirectoryAsync`): file list, subdirectory names and the profile. The model returns
    verdict, purpose, retention and reason, together with `homogeneity`, `dominant_type`, `theme` and
    `anomalous_files`. Until 18.11.2026 prompt and schema also asked for `sampling_strategy` and

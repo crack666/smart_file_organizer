@@ -298,6 +298,14 @@ public class LibraryCommandTests : IDisposable
         var inside = await SfoAsync(null, "library", "propose", job.ToString(), "--no-model", "--out", Path.Combine(_root, "t.json"), "--json");
         Assert.Equal("output_inside_job", inside.Json().GetProperty("error").GetProperty("code").GetString());
         Assert.False(File.Exists(Path.Combine(_root, "t.json")));
+
+        // An earlier target structure is replaced, a file of somebody else never.
+        await OkAsync(WithModel(advisor), "library", "propose", job.ToString(), "--out", file);
+        var foreign = Path.Combine(_dir, "package.json");
+        File.WriteAllText(foreign, """{ "name": "mine" }""");
+        var refused = await SfoAsync(null, "library", "propose", job.ToString(), "--no-model", "--out", foreign, "--json");
+        Assert.Equal("output_exists", refused.Json().GetProperty("error").GetProperty("code").GetString());
+        Assert.Equal("""{ "name": "mine" }""", File.ReadAllText(foreign));
     }
 
     [Fact]

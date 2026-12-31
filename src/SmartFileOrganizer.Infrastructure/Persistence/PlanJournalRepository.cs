@@ -19,6 +19,20 @@ public class PlanJournalRepository : IPlanJournal
 
     public PlanJournalRepository(DatabaseContext db) => _db = db;
 
+    /// <inheritdoc />
+    /// <remarks>An exclusively opened file beside the database: unlike a row it cannot outlive a crash. It stays, empty.</remarks>
+    public IDisposable? TryBeginRun()
+    {
+        try
+        {
+            return new FileStream(_db.DatabasePath + ".run-lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        }
+        catch (IOException)
+        {
+            return null;
+        }
+    }
+
     public async Task<PlanStep> StartAsync(PlanStep step, CancellationToken ct = default)
     {
         await using var conn = _db.CreateConnection(durable: true);

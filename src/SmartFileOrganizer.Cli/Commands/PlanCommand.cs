@@ -782,6 +782,7 @@ public static class PlanCommand
             PlanFailure.ActionNotFound => new CliFailureException(ExitCodes.Failure, ErrorCodes.ActionNotFound, ex.Message),
             PlanFailure.WrongRole => new CliFailureException(ExitCodes.Failure, ErrorCodes.WrongRole, ex.Message),
             PlanFailure.RootUnreachable => new CliFailureException(ExitCodes.Failure, ErrorCodes.RootUnreachable, ex.Message),
+            PlanFailure.RunActive => new CliFailureException(ExitCodes.Failure, ErrorCodes.PlanRunActive, ex.Message),
             PlanFailure.LibraryInvalid => new CliFailureException(ExitCodes.Failure, ErrorCodes.LibraryInvalid, ex.Message),
             _ => new CliFailureException(ExitCodes.Failure, ErrorCodes.PlanChangeRefused, ex.Message)
         },

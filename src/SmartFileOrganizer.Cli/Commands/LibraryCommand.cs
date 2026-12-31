@@ -2,6 +2,7 @@ using System.CommandLine;
 using System.Text;
 using Microsoft.Extensions.DependencyInjection;
 using SmartFileOrganizer.Application.Library;
+using SmartFileOrganizer.Application.Services;
 using SmartFileOrganizer.Cli.Contract;
 using SmartFileOrganizer.Domain.Enums;
 
@@ -276,9 +277,12 @@ public static class LibraryCommand
                 var folder = Path.GetDirectoryName(written);
                 if (string.IsNullOrEmpty(folder) || !Directory.Exists(folder))
                     throw new CliFailureException(ExitCodes.Failure, ErrorCodes.PathNotFound, $"Folder not found: {folder}");
+                if (File.Exists(written) && new FileInfo(written).Length > 0 && !IsTargetStructure(written))
+                    throw new CliFailureException(ExitCodes.Failure, ErrorCodes.OutputExists,
+                        $"{written} exists and is no target structure of sfo; it is not replaced. Name another place, or remove it yourself.");
                 try
                 {
-                    await File.WriteAllTextAsync(written, TargetStructureFile.Serialize(proposal.Target) + Environment.NewLine, ct);
+                    await WholeFile.WriteTextAsync(written, TargetStructureFile.Serialize(proposal.Target) + Environment.NewLine, ct);
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
@@ -295,6 +299,19 @@ public static class LibraryCommand
             return CommandOutcome.Success(result, () => RenderProposal(result));
         });
         return command;
+    }
+
+    private static bool IsTargetStructure(string path)
+    {
+        try
+        {
+            TargetStructureFile.Load(path);
+            return true;
+        }
+        catch (Exception ex) when (ex is TargetStructureException or IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     private static LibraryWords LoadWords(string? path)

@@ -32,6 +32,7 @@ public sealed class PlanOptions
 /// <param name="AllLibraryRoots">Roots of every library job: no source lies in one.</param>
 /// <param name="BackedUp">Full paths of the source files some library holds with the same content.</param>
 /// <param name="Exists">Whether a file or folder exists at a path (only stat, nothing is opened).</param>
+/// <param name="RealPlace">Where a path leads once links are followed (<see cref="Plans.RealPlace"/>); null: names are taken as they are.</param>
 public sealed record PlanCheckContext(
     string JobRoot,
     IReadOnlyDictionary<long, string> LibraryRoots,
@@ -39,7 +40,8 @@ public sealed record PlanCheckContext(
     IReadOnlyList<string> ManagedAreas,
     IReadOnlyList<string> ProtectedPlaces,
     IReadOnlySet<string> BackedUp,
-    Func<string, bool> Exists);
+    Func<string, bool> Exists,
+    Func<string, string>? RealPlace = null);
 
 /// <summary>
 /// The hard rules of a plan (https://github.com/crack666/smart_file_organizer/issues/11), as pure functions: every target
@@ -89,11 +91,23 @@ public static class PlanChecks
             return problems;
         }
 
-        if (LibraryOf(target, ctx) is null)
+        if (HasInvalidName(target))
+        {
+            // Such a path cannot be compared with anything: the file system would take it for another one.
+            problems.Add(PlanProblem.TargetNameInvalid);
+            return problems;
+        }
+
+        var library = LibraryOf(target, ctx);
+        if (library is null)
             problems.Add(PlanProblem.TargetOutsideLibrary);
-        if (IsAtOrBelow(target, ctx.JobRoot) || IsAtOrBelow(target, a.SourcePath))
+        var real = ctx.RealPlace?.Invoke(target);
+        if (IsAtOrBelow(target, ctx.JobRoot) || IsAtOrBelow(target, a.SourcePath)
+            || real is not null && IsAtOrBelow(real, ctx.RealPlace!(ctx.JobRoot)))
             problems.Add(PlanProblem.TargetInSource);
-        if (ctx.ProtectedPlaces.Any(place => IsAtOrBelow(target, place)))
+        // A library root that is a link was chosen by the person; a link below it that leads out of the library was not.
+        var ledAway = real is not null && library is { } id && !IsAtOrBelow(real, ctx.RealPlace!(ctx.LibraryRoots[id]));
+        if (ctx.ProtectedPlaces.Any(place => IsAtOrBelow(target, place) || ledAway && IsAtOrBelow(real!, place)))
             problems.Add(PlanProblem.TargetProtected);
         if (Writes(a.Kind) && (takenByOther(Normalize(target)) || ctx.Exists(target)))
             problems.Add(PlanProblem.NameCollision);
@@ -133,6 +147,27 @@ public static class PlanChecks
         return a.SourceKind == PlanSourceKind.File
             ? ctx.BackedUp.Contains(a.SourcePath)
             : ctx.BackedUp.Any(p => IsAtOrBelow(p, a.SourcePath));
+    }
+
+    private static readonly HashSet<string> DeviceNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"
+    };
+
+    /// <summary>
+    /// Whether a name in <paramref name="path"/> is none the file system keeps as it is. On Windows <c>Rechnung: Strom.pdf</c>
+    /// is a stream of the file <c>Rechnung</c>, <c>NUL</c> and <c>con.pdf</c> are devices, and a dot or space at the end is
+    /// dropped: the copy would not lie where the plan says. Elsewhere only the null character is no part of a name.
+    /// </summary>
+    public static bool HasInvalidName(string path)
+    {
+        if (path.Contains('\0')) return true;
+        if (!OperatingSystem.IsWindows()) return false;
+        return path[(Path.GetPathRoot(path) ?? string.Empty).Length..].Split('\\', '/').Any(name =>
+            name.Length > 0 && name is not ("." or "..")
+            && (name[^1] is '.' or ' ' || name.Any(c => c < ' ' || c is ':' or '*' or '?' or '"' or '<' or '>' or '|')
+                || DeviceNames.Contains(name.Split('.')[0].TrimEnd())));
     }
 
     public static string Normalize(string path) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
