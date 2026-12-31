@@ -26,7 +26,10 @@ public enum PlanFailure
     ChangeRefused,
 
     /// <summary>The root of the source or of a library cannot be read, before a run or in the middle of it.</summary>
-    RootUnreachable
+    RootUnreachable,
+
+    /// <summary>Another run is changing files with this database; nothing was done.</summary>
+    RunActive
 }
 
 public sealed class PlanException(PlanFailure failure, string message, IReadOnlyList<RefusedChange>? refused = null, PlanRunReport? report = null)

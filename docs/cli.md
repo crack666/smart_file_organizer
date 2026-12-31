@@ -2386,6 +2386,11 @@ ended with exit code 0 and every action `skipped` with `source_missing`.
 
 **What this can remove, and what guards it.**
 
+- One run at a time changes files with a database (since 31.12.2026): a second `--execute`, also from the GUI, ends with
+  `plan_run_active` and does nothing. The lock is the open file `<database>.run-lock`; a crash releases it.
+- A copy has the content, the name and the modification time of its original, nothing else: creation time, attributes,
+  permissions and further NTFS streams (a resource fork of an old Mac, the mark of a download) stay with the original
+  and go with it when it is purged.
 - Only confirmed actions run (`sfo plan approve`); before each one the checks of the plan run again. A sensitive
   action runs only when named by `--action`, never in a run over the whole plan.
 - An original is never removed in the same step as its copy is written. Step 1 copies under a temporary name, reads
@@ -2466,8 +2471,8 @@ do (`would_write`, `would_remove`), counting the originals it would take away or
 no change is not listed. A folder that holds only its notice counts as left empty.
 
 Errors: `plan_run_incomplete` (1, with the result: an action failed or an undo or purge was partial), `plan_not_found`
-(1), `action_not_found` (1), `root_unreachable` (1, the source or a library cannot be read; with the result when the run
-had begun).
+(1), `action_not_found` (1), `plan_run_active` (1), `root_unreachable` (1, the source or a library cannot be read; with the
+result when the run had begun).
 
 ### `sfo plan undo <plan>`
 
@@ -2632,7 +2637,7 @@ lines when it starts or stops waiting for the model server (see `sfo analyze`); 
 | Code | Meaning | `error.code` |
 |---|---|---|
 | 0 | Done | |
-| 1 | The command ran but could not do its job | `job_not_found`, `path_not_found`, `scan_failed`, `scan_not_completed`, `wrong_role`, `compare_incomplete`, `comparison_not_found`, `database_error`, `model_missing`, `rules_invalid`, `words_invalid`, `output_inside_job`, `export_failed`, `truth_invalid`, `run_not_found`, `output_not_empty`, `bundle_not_found`, `patterns_invalid`, `library_patterns_invalid`, `settings_invalid`, `finding_not_found`, `targets_invalid`, `plan_not_found`, `action_not_found`, `plan_change_refused`, `library_invalid`, `import_invalid`, `plan_run_incomplete`, `library_unreachable`, `root_unreachable`, `placement_refused`, `inventory_invalid`, `internal_error` |
+| 1 | The command ran but could not do its job | `job_not_found`, `path_not_found`, `scan_failed`, `scan_not_completed`, `wrong_role`, `compare_incomplete`, `comparison_not_found`, `database_error`, `model_missing`, `rules_invalid`, `words_invalid`, `output_inside_job`, `export_failed`, `truth_invalid`, `run_not_found`, `output_not_empty`, `output_exists`, `bundle_not_found`, `patterns_invalid`, `library_patterns_invalid`, `settings_invalid`, `finding_not_found`, `targets_invalid`, `plan_not_found`, `action_not_found`, `plan_change_refused`, `library_invalid`, `import_invalid`, `plan_run_incomplete`, `plan_run_active`, `library_unreachable`, `root_unreachable`, `placement_refused`, `inventory_invalid`, `internal_error` |
 | 2 | Wrong invocation: unknown command or option, missing or invalid value; a model connection that cannot be used as set (unknown provider or profile, address without `http://`) | `usage`, `settings_invalid` |
 | 3 | Model server not reachable | `ollama_unavailable` |
 | 4 | The model server went away during `sfo analyze` or `sfo eval` and did not come back within `ModelServer.MaxWaitMinutes`; open items stay open, run the command again | `model_server_lost` |

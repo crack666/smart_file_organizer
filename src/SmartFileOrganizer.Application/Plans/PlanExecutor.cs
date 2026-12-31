@@ -171,6 +171,7 @@ public sealed partial class PlanExecutor
     /// </summary>
     public async Task<PlanRunReport> ApplyAsync(long planId, PlanRunOptions options, CancellationToken ct = default)
     {
+        using var only = BeginRun(options);
         var run = await LoadAsync(planId, options, ct, ApplyTargets);
         var items = new List<PlanRunItem>();
         return await StoppableAsync(run, "apply", items, [], async () =>
@@ -432,6 +433,7 @@ public sealed partial class PlanExecutor
     /// </summary>
     public async Task<PlanRunReport> RemoveSourcesAsync(long planId, PlanRunOptions options, CancellationToken ct = default)
     {
+        using var only = BeginRun(options);
         var run = await LoadAsync(planId, options, ct, RemoveTargets);
         var items = new List<PlanRunItem>();
         var emptied = new SortedSet<string>(StringComparer.Ordinal);
@@ -632,6 +634,7 @@ public sealed partial class PlanExecutor
     /// </summary>
     public async Task<PlanRunReport> UndoAsync(long planId, PlanRunOptions options, CancellationToken ct = default)
     {
+        using var only = BeginRun(options);
         var run = await LoadAsync(planId, options, ct, UndoTargets);
         var items = new List<PlanRunItem>();
         return await StoppableAsync(run, "undo", items, [], async () =>
@@ -901,6 +904,7 @@ public sealed partial class PlanExecutor
     /// </summary>
     public async Task<PlanRunReport> PurgeAsync(long planId, PlanRunOptions options, CancellationToken ct = default)
     {
+        using var only = BeginRun(options);
         var run = await LoadAsync(planId, options, ct, PurgeTargets);
         var items = new List<PlanRunItem>();
         return await StoppableAsync(run, "purge", items, [], async () =>
@@ -1049,6 +1053,15 @@ public sealed partial class PlanExecutor
         public bool Purged(PlanStep hold) => Steps.Any(s => s.Id > hold.Id && s.Kind == PlanStepKind.Purge && s.State == PlanStepState.Done
                                                             && PathComparer.Equals(s.HoldPath, hold.HoldPath));
     }
+
+    /// <summary>
+    /// One run at a time changes files: a second one would take the open step of the first for one that was cut off, remove
+    /// its unfinished copy and settle its journal. A dry run changes nothing and needs no turn.
+    /// </summary>
+    private IDisposable? BeginRun(PlanRunOptions options) => !options.Execute
+        ? null
+        : _journal.TryBeginRun() ?? throw new PlanException(PlanFailure.RunActive,
+            "Another run is changing files with this database. Nothing was done; run the command again when it has ended.");
 
     /// <param name="targets">The library paths the run works on per action; the roots are then checked before anything else.
     /// Null for a look at the journal alone, which needs no drive.</param>

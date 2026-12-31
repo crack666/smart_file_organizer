@@ -212,4 +212,26 @@ public partial class PlanApplyCommandTests
         await OkAsync("plan", "undo", second, "--execute");
         Assert.Equal(Hash(Full(one)), Hash(Full(two)));
     }
+
+    /// <summary>A second run would take the open step of the first for one that was cut off and remove its unfinished copy.</summary>
+    [Fact]
+    public async Task ASecondRun_WhileOneIsUnderWay_IsRefused_AndADryRunIsNot()
+    {
+        var plan = await ApprovedPlanAsync();
+        string? second = null, dry = null;
+        _hook = (point, _) =>
+        {
+            if (point != PlanExecutionHooks.PartialWritten || second is not null) return;
+            second = Task.Run(() => SfoAsync("plan", "undo", plan, "--execute")).GetAwaiter().GetResult().Stdout;
+            dry = Task.Run(() => SfoAsync("plan", "undo", plan)).GetAwaiter().GetResult().Stdout;
+        };
+        var first = await OkAsync("plan", "apply", plan, "--execute");
+        _hook = null;
+
+        Assert.All(Items(first), i => Assert.Equal("done", Str(i, "outcome")));
+        Assert.Contains("\"plan_run_active\"", second);
+        Assert.DoesNotContain("plan_run_active", dry);
+        // Released with the end of the run.
+        await OkAsync("plan", "undo", plan, "--execute");
+    }
 }
