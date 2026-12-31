@@ -17,12 +17,12 @@ _Status checked against the code on 12.11.2026; details and limits in
 | 🧠 3-phase AI analysis pipeline (recon → per-file → directory summary) | ✅ Done |
 | 🖼️ Image content analysis (visual AI via multimodal model) | ✅ Done |
 | 📄 Document text extraction & classification | ✅ Done |
-| 🎬 Video/audio classification by filename & path | ✅ Done |
+| 🎬 Video/audio classification by metadata, tags and still frames | ✅ Done (frames need `ffmpeg`; checked 29.12.2026, until then "by filename & path") |
 | 🌲 Interactive folder tree with lazy loading | ✅ Done |
 | 📊 File table with category color-coding, confidence & summary | ✅ Done |
 | 🗒️ Directory AI summary banner (per-folder insight) | ✅ Done |
 | 🧾 Findings and bundles as start view: accept, change, reject, search, quick filters | ✅ Done (24.11.2026) |
-| 🔎 Reveal in Explorer (right-click folder) | ✅ Done (Windows only) |
+| 🔎 Open a folder in the file manager (right-click) | ✅ Done (Windows, macOS, Linux since 17.11.2026; until 29.12.2026 this row said "Windows only") |
 | ✏️ Manual review & category override | ✅ Done |
 | ⚙️ Configurable model server, model, timeout, language | ✅ Done |
 | 📦 Move/copy confirmed files to target folders | ✅ Done (CLI `sfo plan apply`, GUI plan view since 14.11.2026) |
@@ -52,11 +52,12 @@ Phase 2 — Per-File Deep Analysis, in stages
    ↳ Raster images (jpg/png/gif/webp) → visual AI (base64, up to 10 MB)
    ↳ SVG → XML read as text, classified semantically
    ↳ Other image formats (bmp/tiff/heic/raw/ico/…) → metadata only
-   ↳ PDF → page 1 rendered to PNG → visual AI
-   ↳ DOCX/XLSX/ODT/ODS → ZIP/XML text extraction → semantic classification
+   ↳ PDF → text of the first pages plus page 1 rendered to PNG → visual AI
+   ↳ DOCX/XLSX/PPTX/ODT/ODS/ODP → ZIP/XML text extraction → semantic classification
    ↳ Text & code files → direct UTF-8 read → semantic classification
-   ↳ Videos/audio → filename + path heuristics (no bytes uploaded)
-   ↳ Everything else → filename, path, size, date (no bytes uploaded)
+   ↳ Videos → container facts and two still frames (with ffmpeg); audio → tags and duration
+   ↳ Archives → listing of names and sizes, nothing unpacked
+   ↳ Programs, fonts, databases, unknown binaries → a rule decides, no model call
    ↳ Returns: category, importance, confidence (0–100%), summary
    ↳ Result stored in ai_results
 
@@ -145,75 +146,30 @@ src/
 
 ## 📂 File Type Support
 
-Every file is analyzed — the approach just varies based on what content can actually be extracted.
+What the model gets to see depends on the type; a rule decides what no model can judge. Limits and the facts read per
+type are in [architecture.md](architecture.md#phase-2--per-file-classification-in-stages-classificationservice-directorysamplingservice).
+_Checked 29.12.2026 against `AiClassificationInputPreparer`; until then this section described the state before
+12.11.2026 ([#22](https://github.com/crack666/smart_file_organizer/issues/22)): videos, audio and archives by name and
+path only, page 1 of a PDF only, and a model call for every other file._
 
-### Raster Images — visual AI analysis
-
-Sent to the vision model as a base64-encoded attachment.
-
-| Extensions | Treatment |
-|---|---|
-| `.jpg` `.jpeg` `.png` `.gif` `.webp` | Full visual analysis (up to `MaxImageUploadBytes`, default 10 MB) |
-
-If the file exceeds the size limit or cannot be read (e.g. corrupt checksum), classification falls back to filename + metadata only.
-
-### Vector & Structured Images — text analysis
-
-Vision models cannot decode these formats. The file content is read as text and sent as context instead.
-
-| Extension | Treatment |
-|---|---|
-| `.svg` | XML source read as text (truncated at 4 KB), classified semantically |
-
-### Other Image Formats — metadata only
-
-These formats are not natively decodable by Ollama vision models (raw sensor data, legacy formats, icons).
-
-| Extensions | Treatment |
-|---|---|
-| `.bmp` `.tiff` `.tif` `.heic` `.heif` `.raw` `.cr2` `.nef` `.arw` `.ico` | Filename, path, size, and modification date only |
-
-### Documents — text extraction + semantic analysis
-
-| Extensions | Treatment |
-|---|---|
-| `.pdf` | Page 1 rendered to PNG via PDFium → visual AI |
-| `.docx` | `word/document.xml` extracted from ZIP, paragraphs sent as text |
-| `.xlsx` | Shared strings + all worksheet cells extracted from ZIP, sent as text |
-| `.odt` | `content.xml` extracted from ZIP, paragraph/heading nodes sent as text |
-| `.ods` | `content.xml` extracted from ZIP, table-row/cell nodes sent as text (preview) |
-| `.txt` `.md` `.csv` `.json` `.xml` `.html` `.htm` `.yaml` `.yml` `.ini` `.cfg` `.sql` `.log` | Read directly as UTF-8 text (truncated at 12 000 chars) |
-| `.cs` `.js` `.ts` `.tsx` `.jsx` `.py` `.css` `.ps1` `.sh` `.bat` | Read as source code text |
-
-### Videos — metadata only
-
-Uploading video bytes would be impractical. Classification is based entirely on filename and directory path.
-
-| Extensions | Treatment |
-|---|---|
-| `.mp4` `.mkv` `.avi` `.mov` `.wmv` `.flv` `.webm` `.m4v` + others | Filename + directory path heuristics |
+| Type | What the model gets | Not read |
+|---|---|---|
+| JPEG, PNG, GIF, WebP | the image (up to `MaxImageUploadBytes`, default 10 MB), dimensions, capture date, device; the first bytes decide, so a `.jfif` or a JPEG named `.dat` counts too | — |
+| SVG | the source as text (first 4,000 characters) | the drawn picture |
+| Other images (`.bmp` `.tiff` `.heic` `.raw` `.cr2` `.nef` `.arw` `.ico`, ...) | metadata where the file has some, name, path | the picture |
+| PDF | text of the first pages (6,000 characters) and page 1 as image; without text also the middle page | later pages; page images above `MaxDocumentUploadBytes` (default 5 MB) |
+| Office (`.docx` `.xlsx` `.pptx` `.odt` `.ods` `.odp`) | text (12,000 characters), title, author, date | — |
+| `.doc` `.xls` `.ppt` | name, path | the text |
+| Text, `.rtf`, source code, unknown files that hold text | the first 12,000 characters | the rest |
+| Video | duration, size, capture date, device, tracks, and two still frames if `ffmpeg` is on the PATH; a film, series episode or music video that is certain from its facts is decided by rule | sound; the video itself is never sent |
+| Audio | tags, duration, speech or music as far as tags, format and path tell | the sound (no transcription) |
+| Archives (ZIP, RAR, 7z, TAR) | a listing of the first 60 entries, count and unpacked size | the files inside; nothing is unpacked |
+| `.gz` `.bz2` `.xz` `.iso` | name, path, size | the contents |
+| Programs, libraries, fonts, databases, unknown binaries | nothing: a rule decides without a model call | the contents |
 
 `.ts` counts as source code (the file type comes from the extension alone, and it cannot tell
 TypeScript from an MPEG transport stream); the preview of the GUI shows a `.ts` that is not text
 as a video.
-
-### Audio — metadata only
-
-| Extensions | Treatment |
-|---|---|
-| `.mp3` `.flac` `.wav` `.aac` `.ogg` `.m4a` `.opus` + others | Filename + directory path heuristics |
-
-### Archives & Installers — metadata only
-
-Archive contents are not unpacked. Classification is based on the archive name, path, and size.
-
-| Extensions | Treatment |
-|---|---|
-| `.zip` `.7z` `.rar` `.tar` `.gz` `.bz2` `.xz` `.dmg` `.iso` + others | Filename, path, size |
-
-### Everything Else — metadata only
-
-Any file type not covered above is still classified — the AI uses filename, extension, directory path, and size as signals. No bytes are ever uploaded for unknown formats.
 
 ---
 
