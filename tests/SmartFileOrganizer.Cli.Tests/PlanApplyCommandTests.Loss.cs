@@ -150,4 +150,20 @@ public partial class PlanApplyCommandTests
         Assert.Equal("plan_change_refused", set.ErrorCode());
         Assert.Contains("target_name_invalid", set.Stdout);
     }
+
+    /// <summary>A file of somebody else appears under the temporary name during a run: the copy fails, the file stays.</summary>
+    [Fact]
+    public async Task AForeignFileUnderTheTemporaryName_IsNotDeleted()
+    {
+        var plan = await ApprovedPlanAsync();
+        var foreign = Path.Combine(_library, "Fotos", "Urlaub Kroatien 2021", "IMG_20210703_120000.jpg" + PlanExecutor.PartialSuffix);
+        _hook = (point, path) =>
+        {
+            if (point == PlanExecutionHooks.Copied && path.EndsWith("IMG_20210703_100000.jpg", StringComparison.Ordinal))
+                File.WriteAllText(foreign, "not from this run");
+        };
+        await SfoAsync("plan", "apply", plan, "--execute");
+        _hook = null;
+        Assert.Equal("not from this run", File.ReadAllText(foreign));
+    }
 }

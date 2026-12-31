@@ -340,19 +340,21 @@ public sealed partial class PlanExecutor
             return (PlanRunReason.IoError, ex.Message);
         }
 
+        // Only a file this run made is ever removed: one that appeared under the temporary name belongs to somebody else.
+        string? made = null;
         var partial = target + PartialSuffix;
         var step = await StartAsync(run, a, PlanStepKind.Copy, file.Path, target, null, file.Size, sourceHash, ct);
         try
         {
-            await CopyContentAsync(file.Path, partial, ct);
+            await CopyContentAsync(file.Path, partial, () => made = partial, ct);
             _hooks.Hit(PlanExecutionHooks.PartialWritten, partial);
 
             var copyHash = await HashAsync(partial, ct);
             var after = _hasher.Stat(file.Path);
             if (!after.Exists || after.Size != before.Size || after.LastWriteTicks != before.LastWriteTicks)
-                return await FailStepAsync(run, step, partial, PlanRunReason.SourceChanged, $"{file.Path} changed while it was copied.", ct);
+                return await FailStepAsync(run, step, made, PlanRunReason.SourceChanged, $"{file.Path} changed while it was copied.", ct);
             if (copyHash != sourceHash)
-                return await FailStepAsync(run, step, partial, PlanRunReason.HashMismatch,
+                return await FailStepAsync(run, step, made, PlanRunReason.HashMismatch,
                     $"The copy of {file.Path} read back has another checksum; it was removed.", ct);
 
             try
@@ -361,7 +363,7 @@ public sealed partial class PlanExecutor
             }
             catch (IOException) when (File.Exists(target))
             {
-                return await FailStepAsync(run, step, partial, PlanRunReason.TargetCollision, $"{target} appeared during the copy; nothing is overwritten.", ct);
+                return await FailStepAsync(run, step, made, PlanRunReason.TargetCollision, $"{target} appeared during the copy; nothing is overwritten.", ct);
             }
             _hooks.Hit(PlanExecutionHooks.Copied, target);
             await FinishAsync(run, step, PlanStepState.Done, null, ct);
@@ -369,21 +371,22 @@ public sealed partial class PlanExecutor
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return await FailStepAsync(run, step, partial, PlanRunReason.IoError, ex.Message, ct);
+            return await FailStepAsync(run, step, made, PlanRunReason.IoError, ex.Message, ct);
         }
     }
 
     private async Task<(PlanRunReason Reason, string Detail)?> FailStepAsync(
-        RunState run, PlanStep step, string partial, PlanRunReason reason, string detail, CancellationToken ct)
+        RunState run, PlanStep step, string? made, PlanRunReason reason, string detail, CancellationToken ct)
     {
         // With a root away the unfinished copy cannot be removed: the step stays open and the next run removes it.
         EnsureReachable(run, step.ActionId);
-        TryDeleteFile(partial);
+        if (made is not null) TryDeleteFile(made);
         await FinishAsync(run, step, PlanStepState.Failed, $"{reason.ToCode()}: {detail}", ct);
         return (reason, detail);
     }
 
-    private static async Task CopyContentAsync(string source, string partial, CancellationToken ct)
+    /// <param name="made">Called once the file at <paramref name="partial"/> is this run's own.</param>
+    private static async Task CopyContentAsync(string source, string partial, Action made, CancellationToken ct)
     {
         await using (var input = new FileStream(source, new FileStreamOptions
         {
@@ -396,6 +399,7 @@ public sealed partial class PlanExecutor
             Options = FileOptions.WriteThrough | FileOptions.Asynchronous, PreallocationSize = 0
         }))
         {
+            made();
             await input.CopyToAsync(output, ct);
             await output.FlushAsync(ct);
         }
@@ -751,8 +755,7 @@ public sealed partial class PlanExecutor
                     }
                     var step = await StartAsync(run, a, PlanStepKind.Restore, source, target, null, h.Bytes, h.Hash, ct);
                     open = step;
-                    unfinished = partial;
-                    await CopyContentAsync(target, partial, ct);
+                    await CopyContentAsync(target, partial, () => unfinished = partial, ct);
                     _hooks.Hit(PlanExecutionHooks.PartialWritten, partial);
                     if (await HashAsync(partial, ct) != h.Hash)
                     {
