@@ -166,4 +166,50 @@ public partial class PlanApplyCommandTests
         _hook = null;
         Assert.Equal("not from this run", File.ReadAllText(foreign));
     }
+
+    /// <summary>
+    /// A copy of a run that was cut off is found by another plan, which gives its original away for good. When the first
+    /// plan then fails and takes its copies back, this one stays: the second can bring its original back from nowhere else.
+    /// </summary>
+    [Fact]
+    public async Task AFailedAction_KeepsACopyAnotherPlanReliesOn()
+    {
+        const string one = "Urlaub Kroatien 2021/IMG_20210703_100000.jpg", two = "Downloads/IMG_20230812_143512.jpg";
+        string Full(string relative) => Path.Combine(_tree, relative.Replace('/', Path.DirectorySeparatorChar));
+        File.Copy(Full(one), Full(two), overwrite: true);
+        var shared = Path.Combine(_library, "Fotos", "Urlaub Kroatien 2021", "IMG_20210703_100000.jpg");
+        var (job, _) = await PrepareAsync();
+        async Task<string> PlanForAsync(string relative, string target)
+        {
+            var plan = (await OkAsync("plan", "create", job)).GetProperty("plan_id").GetInt64().ToString();
+            var action = Id((await ActionsAsync(plan)).Single(a => Str(a, "relative_path") == relative)).ToString();
+            await OkAsync("plan", "set", plan, action, "--kind", "move", "--target", target);
+            await OkAsync("plan", "approve", plan, "--action", action);
+            return plan;
+        }
+        var first = await PlanForAsync("Urlaub Kroatien 2021", Path.GetDirectoryName(shared)!);
+        var second = await PlanForAsync(two, shared);
+
+        _hook = (point, _) =>
+        {
+            if (point == PlanExecutionHooks.Copied) throw new SimulatedCrash();
+        };
+        await SfoAsync("plan", "apply", first, "--execute");
+        _hook = null;
+        await OkAsync("plan", "apply", second, "--execute");
+        await OkAsync("plan", "apply", second, "--remove-sources", "--execute");
+        await OkAsync("plan", "purge", second, "--execute");
+
+        _hook = (point, _) =>
+        {
+            if (point == PlanExecutionHooks.PartialWritten) throw new IOException("There is not enough space on the disk.");
+        };
+        var failed = await SfoAsync("plan", "apply", first, "--execute");
+        _hook = null;
+        Assert.Contains("io_error", failed.Stdout);
+        Assert.True(File.Exists(shared));
+
+        await OkAsync("plan", "undo", second, "--execute");
+        Assert.Equal(Hash(Full(one)), Hash(Full(two)));
+    }
 }

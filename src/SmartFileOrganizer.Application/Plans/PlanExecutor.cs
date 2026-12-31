@@ -873,6 +873,9 @@ public sealed partial class PlanExecutor
             if (!File.Exists(target) || await HashAsync(c.SourcePath, ct) != c.Hash || await HashAsync(target, ct) != c.Hash
                 || SameFile(c.SourcePath, target) is not null)
                 continue;
+            // Between two runs another action may have found the content here and given its original away for it: it stays.
+            if ((await _journal.GetMovedToAsync(target, ct)).Any(o => o.PlanId != run.Plan.Id || o.ActionId != a.Id))
+                continue;
             var step = await StartAsync(run, a, PlanStepKind.Uncopy, c.SourcePath, target, null, c.Bytes, c.Hash, ct);
             try
             {
