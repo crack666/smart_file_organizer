@@ -99,4 +99,55 @@ public partial class PlanApplyCommandTests
         await OkAsync("plan", "undo", plan, "--execute");
         Assert.Equal(tree, Snapshot(_tree));
     }
+
+    /// <summary>
+    /// A folder of the library is a link into the source: by its name the target lies in the library, in truth the copy
+    /// would land in the source, and the only other copy would go to the hold folder of the same medium.
+    /// </summary>
+    [LinkFact(LinkNeed.DirectoryLink)]
+    public async Task ATargetBehindALinkIntoTheSourceOrAProtectedPlace_IsRefused()
+    {
+        var plan = await ApprovedPlanAsync();
+        var action = Id((await ActionsAsync(plan)).Single(a => Str(a, "relative_path") == "Downloads/Rechnung_Strom.pdf")).ToString();
+        var before = Snapshot(_tree);
+        FileSystemLinks.DirectoryLink(Path.Combine(_library, "Quelle"), Path.Combine(_tree, "Privat"));
+        FileSystemLinks.DirectoryLink(Path.Combine(_library, "Profil"), _profile);
+
+        var source = await SfoAsync("plan", "set", plan, action, "--target", Path.Combine(_library, "Quelle", "Neu", "Rechnung.pdf"));
+        Assert.Equal("plan_change_refused", source.ErrorCode());
+        Assert.Contains("target_in_source", source.Stdout);
+        var profile = await SfoAsync("plan", "set", plan, action, "--target", Path.Combine(_library, "Profil", "Rechnung.pdf"));
+        Assert.Equal("plan_change_refused", profile.ErrorCode());
+        Assert.Contains("target_protected", profile.Stdout);
+
+        // The link can also appear after the confirmation: the run checks again.
+        FileSystemLinks.DirectoryLink(Path.Combine(_library, "Dokumente"), Path.Combine(_tree, "Privat"));
+        var run = (await SfoAsync("plan", "apply", plan, "--execute")).Result();
+        Assert.Contains("target_in_source", Strings(Items(run).Single(i => Id(i).ToString() == action), "reasons"));
+        Assert.Equal(before, Snapshot(_tree));
+    }
+
+    /// <summary>
+    /// <c>Rechnung: Strom.pdf</c> is a stream of the file <c>Rechnung</c> on NTFS, <c>NUL</c> a device, and a dot at the end is
+    /// dropped: the copy would not be found under the name the plan shows.
+    /// </summary>
+    [Theory]
+    [InlineData("Dokumente/Rechnung: Strom.pdf")]
+    [InlineData("Dokumente/Strom: 2026/Rechnung.pdf")]
+    [InlineData("Dokumente/NUL")]
+    [InlineData("Dokumente/con.pdf")]
+    [InlineData("Dokumente/Strom./Rechnung.pdf")]
+    [InlineData("Dokumente/Strom /Rechnung.pdf")]
+    [InlineData("Dokumente/Rechnung?.pdf")]
+    [InlineData("Dokumente/Rech\nnung.pdf")]
+    public async Task ATargetNameTheFileSystemReadsAsAnother_IsRefused(string relative)
+    {
+        // Elsewhere all of these are names like any other.
+        if (!OperatingSystem.IsWindows()) return;
+        var plan = await ApprovedPlanAsync();
+        var action = Id((await ActionsAsync(plan)).Single(a => Str(a, "relative_path") == "Downloads/Rechnung_Strom.pdf")).ToString();
+        var set = await SfoAsync("plan", "set", plan, action, "--target", relative);
+        Assert.Equal("plan_change_refused", set.ErrorCode());
+        Assert.Contains("target_name_invalid", set.Stdout);
+    }
 }

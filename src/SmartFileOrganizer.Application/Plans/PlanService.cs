@@ -284,6 +284,13 @@ public sealed partial class PlanService
                         $"Action {change.ActionId}: target_outside_library (a relative target needs exactly one library in the plan; give a full path)"));
                     continue;
                 }
+                // Before the path is normalized, which drops or redirects such a name without a word.
+                if (PlanChecks.HasInvalidName(target))
+                {
+                    refused.Add(new RefusedChange(change.ActionId, [PlanProblem.TargetNameInvalid],
+                        $"Action {change.ActionId}: target_name_invalid (a name in the target is not one the file system keeps as it is)"));
+                    continue;
+                }
                 a.TargetPath = PlanChecks.Normalize(Path.IsPathRooted(target) ? target : PlanChecks.Join(libraries[0].RootPath, target));
                 a.LibraryJobId = PlanChecks.LibraryOf(a.TargetPath, ctx);
             }
@@ -600,7 +607,8 @@ public sealed partial class PlanService
             _options.ManagedAreas.Where(p => !string.IsNullOrWhiteSpace(p)).ToList(),
             _protected.Get().Concat(_options.ProtectedPlaces).Where(p => !string.IsNullOrWhiteSpace(p)).ToList(),
             backedUp,
-            path => File.Exists(path) || Directory.Exists(path));
+            path => File.Exists(path) || Directory.Exists(path),
+            new RealPlace().Of);
     }
 
     /// <summary>

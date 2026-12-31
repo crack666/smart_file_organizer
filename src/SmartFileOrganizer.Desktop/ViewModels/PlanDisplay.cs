@@ -224,6 +224,7 @@ public static class PlanDisplay
         PlanProblem.TargetOutsideLibrary => "Ziel liegt in keiner Bibliothek des Plans",
         PlanProblem.TargetInSource => "Ziel liegt in der Quelle",
         PlanProblem.TargetProtected => "Ziel liegt an einem geschützten Ort",
+        PlanProblem.TargetNameInvalid => "ein Name im Ziel ist unter Windows nicht möglich",
         PlanProblem.SourceInLibrary => "Quelle liegt in einer Bibliothek",
         PlanProblem.SourceInManagedArea => "Quelle liegt in einem verwalteten Bereich",
         PlanProblem.AlreadyInLibrary => "die Bibliothek hat den Inhalt schon",

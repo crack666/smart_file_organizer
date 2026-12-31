@@ -1099,8 +1099,9 @@ and skip an action in `sfo plan approve`. `leave` has none.
 |---|---|
 | `no_target` | The kind needs a target and there is none. |
 | `target_outside_library` | The target does not lie below the root of a library of the plan. |
-| `target_in_source` | The target lies in the scanned source, or inside the source of the action. |
-| `target_protected` | The target lies in the user profile, on the system drive, or in a place of `Plan:ProtectedPlaces`. |
+| `target_in_source` | The target lies in the scanned source, or inside the source of the action; also when a link or junction of the library leads there (since 31.12.2026). |
+| `target_protected` | The target lies in the user profile, on the system drive, or in a place of `Plan:ProtectedPlaces`; also when a link inside the library leads there (since 31.12.2026). |
+| `target_name_invalid` | A name in the target is not one Windows keeps as it is: `:` (a stream of another file), `* ? " < > \|`, a control character, a dot or space at the end, a device (`NUL`, `con.pdf`). The copy would not lie where the plan says (since 31.12.2026). |
 | `source_in_library` | The source lies in a library; a library is never a source. |
 | `source_in_managed_area` | A move, quarantine or removal (`delete_source`, `discard`) of something in a managed area (`Plan:ManagedAreas`), where nothing is moved, renamed or removed. |
 | `already_in_library` | A move or copy of content some library holds already. |
