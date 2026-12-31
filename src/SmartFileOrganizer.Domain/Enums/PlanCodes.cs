@@ -236,7 +236,7 @@ public enum PlanRunReason
     /// <summary>Taking back: another action gave its original away for the file at the target, so the copy stays.</summary>
     [JsonStringEnumMemberName("target_in_use")] TargetInUse,
 
-    /// <summary>Taking back: the held original no longer has its checksum.</summary>
+    /// <summary>Taking back or emptying the hold folder: the held original no longer has its checksum; it stays there.</summary>
     [JsonStringEnumMemberName("held_changed")] HeldChanged,
 
     /// <summary>Taking back: the original was removed for good and no checked copy is left to copy it back from.</summary>

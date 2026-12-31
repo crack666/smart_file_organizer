@@ -1158,7 +1158,7 @@ the plan run again before every action) and state codes (an action named by `--a
 | `identity_unknown` | The file system cannot tell whether source and target are one file; treated like `same_file`. |
 | `other_volume` | The hold folder would lie on another drive than the original; an original is only ever renamed. |
 | `original_occupied` | Undo: something lies at the place of the original; it is not overwritten. |
-| `held_changed` | Undo: the held original no longer has its checksum. |
+| `held_changed` | Undo, and since 31.12.2026 purge: the held original no longer has its checksum, or cannot be read. It stays in the hold folder. |
 | `not_undoable` | Undo: the original was removed for good and no checked copy is left to copy back, or it is not back, so its copy stays. |
 | `io_error` | The file system refused (access, full disk, a path too long); `detail` has the message. |
 

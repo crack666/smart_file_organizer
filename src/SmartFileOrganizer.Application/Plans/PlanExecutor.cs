@@ -946,11 +946,18 @@ public sealed partial class PlanExecutor
                 : !File.Exists(target) ? PlanRunReason.TargetMissing
                 : await HashAsync(target, ct) != h.Hash ? PlanRunReason.TargetChanged
                 : SameFile(h.HoldPath!, target);
+            var why = $"{target} is not a checked copy of it";
+            // What was changed in the hold folder exists nowhere else: neither the copy nor the decision was about it.
+            if (refuse is null && File.Exists(h.HoldPath) && await HashAsync(h.HoldPath!, ct) != h.Hash)
+            {
+                refuse = PlanRunReason.HeldChanged;
+                why = "it is no longer the file that was put there, or cannot be read";
+            }
             if (refuse is { } r)
             {
                 EnsureReachable(run, a.Id);
                 if (!reasons.Contains(r.ToCode())) reasons.Add(r.ToCode());
-                details.Add($"{h.HoldPath} stays: {target} is not a checked copy of it.");
+                details.Add($"{h.HoldPath} stays: {why}.");
                 continue;
             }
             var step = await StartAsync(run, a, PlanStepKind.Purge, h.SourcePath, target, h.HoldPath, h.Bytes, h.Hash, ct);

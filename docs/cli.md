@@ -2399,7 +2399,8 @@ ended with exit code 0 and every action `skipped` with `source_missing`.
   where `undo` puts it back. Only `purge` removes it for good, and only while the copy at the target still has its
   checksum: the last copy of anything is never removed, except a `discard`, which has no copy by intent and is removed
   by `purge` as it is. The hold folder lies in the job root, **on the drive of the source: holding frees no room there,
-  only `purge` does** (`held` in the result says how much). A new scan of the source
+  only `purge` does** (`held` in the result says how much). `purge` reads each held file whole first: one that was
+  changed in the hold folder stays (`held_changed`, since 31.12.2026; until then it was removed with the change). A new scan of the source
   leaves it out (since https://github.com/crack666/smart_file_organizer/issues/86; until then a new scan counted the
   held originals as content). Deleting the job drops the journal but not the hold folder; the move history of
   `sfo where` stays.
