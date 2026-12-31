@@ -1120,7 +1120,8 @@ A path that is neither a directory nor a file of the job fails with `path_not_fo
 ### `sfo export <job> --csv <file>`
 
 Writes every file of the job as CSV (UTF-8 with BOM, the columns of `ScanExportService`) and
-nothing else. An existing file is replaced. `--include-sensitive` as above. The column `suggested_target`
+nothing else. An earlier CSV export is replaced; any other existing file stays and the command ends with `output_exists`
+(since 31.12.2026; until then it was overwritten). `--include-sensitive` as above. The column `suggested_target`
 stays for sheets that address columns by position and is always empty (deprecated, see `sfo show`).
 File type, status, category and importance are the codes of the exchange format (`document`, `ai_analyzed`,
 `review_needed`, `medium`); until 23.11.2026 the CSV, like the files of `sfo findings show`, wrote the enum names
@@ -1130,7 +1131,7 @@ File type, status, category and importance are the codes of the exchange format 
 { "job_id": 7, "path": "/home/me/usb-stick.csv", "rows": 1830, "include_sensitive": false }
 ```
 
-Errors: `job_not_found` (1), `path_not_found` (1, the target folder does not exist),
+Errors: `job_not_found` (1), `path_not_found` (1, the target folder does not exist), `output_exists` (1),
 `export_failed` (1, the file could not be written).
 
 ### `sfo export <job> --format jsonl --out <folder>`
@@ -1139,8 +1140,9 @@ Writes the job in the open exchange format ([data-format.md](data-format.md)): `
 `files.jsonl` in `<folder>`, one directory or file per line with verdict, result, facts and comparison state, and
 for a source also `findings.jsonl` (every finding in every state, with the ids of its files and folder) and
 `plan.jsonl` (every action of every plan of the job, with its state), each line valid against its schema under
-`schemas/exchange/v1/` (format 1.1 since 23.11.2026; 1.0 had no findings and plan). The folder is created when its parent exists; files of
-the same names are replaced, nothing else in it is touched. `--out` alone also selects `jsonl`. Every file and
+`schemas/exchange/v1/` (format 1.1 since 23.11.2026; 1.0 had no findings and plan). The folder is created when its parent exists; files an
+earlier export wrote are replaced, nothing else in it is touched. A file of one of these names that is no export stays, and
+nothing is written (`output_exists`, since 31.12.2026; until then it was overwritten). `--out` alone also selects `jsonl`. Every file and
 folder passes the same guard as `sfo files` and `sfo dirs` (`--include-sensitive` as above).
 
 ```json
@@ -1150,7 +1152,7 @@ folder passes the same guard as `sfo files` and `sfo dirs` (`--include-sensitive
 ```
 
 Errors: `usage` (2, `--format jsonl` without `--out`, or `--csv` and `--out` together), `job_not_found` (1),
-`path_not_found` (1, neither the folder nor its parent exists), `export_failed` (1).
+`path_not_found` (1, neither the folder nor its parent exists), `output_exists` (1), `export_failed` (1).
 
 ### `sfo import-results <job> <files.jsonl>`
 
@@ -1235,7 +1237,7 @@ Suggests a target structure and, with `--out`, writes it as a target file.
 
 | Option | Meaning |
 |---|---|
-| `--out <file>` | Write the target file here (replaced if it exists). Refused inside the job's folder. |
+| `--out <file>` | Write the target file here. An earlier target structure is replaced, any other file stays (`output_exists`, since 31.12.2026). Refused inside the job's folder. |
 | `--root <folder>` | Folder the targets go under, written into the file. Default: empty. |
 | `--lang <en\|de>` | Language of folder names when the rules build the structure. Default `en`. |
 | `--no-model`, `--model`, `--refresh`, `--words` | As for `review`. |

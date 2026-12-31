@@ -234,4 +234,31 @@ public partial class PlanApplyCommandTests
         // Released with the end of the run.
         await OkAsync("plan", "undo", plan, "--execute");
     }
+
+    /// <summary>The name of an export is a file of the person: it is never replaced. An earlier export is.</summary>
+    [Fact]
+    public async Task Export_ReplacesAnEarlierExport_ButNoOtherFile()
+    {
+        var (job, _) = await PrepareAsync();
+        var csv = Path.Combine(_dir, "liste.csv");
+        File.WriteAllText(csv, "my;own;list");
+        Assert.Equal("output_exists", (await SfoAsync("export", job, "--csv", csv)).ErrorCode());
+        Assert.Equal("my;own;list", File.ReadAllText(csv));
+        File.Delete(csv);
+        await OkAsync("export", job, "--csv", csv);
+        await OkAsync("export", job, "--csv", csv);
+
+        foreach (var name in new[] { "job.json", "files.jsonl" })
+        {
+            var folder = Path.Combine(_dir, "export-" + name);
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(Path.Combine(folder, name), """{ "title": "engineer" }""");
+            Assert.Equal("output_exists", (await SfoAsync("export", job, "--format", "jsonl", "--out", folder)).ErrorCode());
+            Assert.Equal("""{ "title": "engineer" }""", File.ReadAllText(Path.Combine(folder, name)));
+            Assert.Single(Directory.GetFiles(folder));
+        }
+        var fresh = Path.Combine(_dir, "export");
+        await OkAsync("export", job, "--format", "jsonl", "--out", fresh);
+        await OkAsync("export", job, "--format", "jsonl", "--out", fresh);
+    }
 }
