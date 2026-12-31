@@ -20,7 +20,7 @@ https://github.com/crack666/smart_file_organizer/issues/29
    produce naming, empty-folder or depth findings of their own.
 2. **Rules.** Each rule looks at the remaining tree. Findings are bundled per parent folder:
    "6 empty folders under X", not six findings.
-3. **Model (optional).** The local Ollama model gets an outline of the tree and the top
+3. **Model (optional).** The configured model gets an outline of the tree and the top
    findings and returns roles, what is good, and a few changes. `--no-model` skips it; the
    rule part is complete without it.
 

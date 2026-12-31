@@ -165,7 +165,7 @@ Run by `match` per library, after the scores and before the certainty:
    leaves it unchanged, which caps it at `uncertain` without the same files.
 
 When every candidate is dropped, the new folder is proposed, and its reason names the folder
-that fit only by time or name. Without a model (`--no-model`, Ollama not reachable, no
+that fit only by time or name. Without a model (`--no-model`, model server not reachable, no
 description) nothing is checked, `content_check.status` says why and a note says that without the
 same files at the target no existing folder is proposed.
 
@@ -173,7 +173,7 @@ same files at the target no existing folder is proposed.
 |---|---|
 | `checked` | The model compared the candidates. |
 | `no_model` | `--no-model`, or no comparison is configured. |
-| `unavailable` | Ollama does not answer. |
+| `unavailable` | The model server does not answer. |
 | `no_description` | The unit's files are not described yet. |
 | `no_candidates` | No candidate reached `MinScore`; nothing to compare. |
 | `failed` | The model call failed or its answer did not parse. |

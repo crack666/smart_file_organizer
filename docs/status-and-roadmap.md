@@ -95,8 +95,8 @@ most did not; dated counts in the sections below are measurements of their day._
    `system`, and since 13.11.2026 by
    [#59](https://github.com/crack666/smart_file_organizer/issues/59) the rule-only
    `dump`, whose parts are judged and whose noise is skipped) with purpose, retention, reason and the profile it rests on, stored
-   in `directory_verdicts`. Clear cases are decided by rule without Ollama; the
-   rest in one Ollama call. Files of units and system directories are marked
+   in `directory_verdicts`. Clear cases are decided by rule without the model; the
+   rest in one model call. Files of units and system directories are marked
    `Skipped` (the directory carries the result). The model is not asked how to
    sample (until 18.11.2026 this said "The model's sampling fields are still
    asked for but no longer followed"; prompt and schema dropped them with
@@ -151,7 +151,7 @@ most did not; dated counts in the sections below are measurements of their day._
    no result in any directory.") Samples and escalations are not yet shown by
    the CLI (https://github.com/crack666/smart_file_organizer/issues/6).
 3. **Directory summaries** (`DirectorySummaryService`): bottom-up. One
-   Ollama call per mixed directory or directory without a verdict; the
+   model call per mixed directory or directory without a verdict; the
    others are summarized from verdict and sample outcome without a call
    (until 12.11.2026 every directory with files cost a call). Stored in
    `ai_directory_results` with phase `summary`.
@@ -604,10 +604,11 @@ checked 17.11.2026 in `AddSmartFileOrganizerCore` of the Hosting project
 `ServiceConfigurator`, where it lived before #4. The timing figures come from
 the development sessions of April 2026 and were not re-measured._
 
-- **`think: false` stays.** Every Ollama request sends it. Without it gemma4
+- **`think: false` stays.** Every request to Ollama sends it (an OpenAI-compatible server is told by
+  its own switch, [cli.md](cli.md#model-connection)). Without it gemma4
   emits reasoning tokens and trivial prompts took 90 to 150 s (April 2026).
 - **Timeout 180 s.** Keep `Ollama:TimeoutSeconds` at 180. With 90 s, Phase 3
-  hung: Ollama keeps working after a client-side timeout, so the next
+  hung (measured with Ollama): the server keeps working after a client-side timeout, so the next
   request queues behind the abandoned one.
 - **`settings.json` wins.** The per-user `settings.json` in the
   application data folder (`%APPDATA%\SmartFileOrganizer\` on Windows,
@@ -621,14 +622,14 @@ the development sessions of April 2026 and were not re-measured._
   that were left out before. After changing the AI pipeline, start a new scan job or delete the
   database, otherwise old results are reused. Exception: Phase 1 decides by
   `directory_verdicts`, so jobs analysed before #7 get their verdicts (and one
-  Ollama call per undecided directory) on the next AI run. Files that the old
+  model call per undecided directory) on the next AI run. Files that the old
   random sampling (before #8) marked `Skipped` are judged on the next AI run
   (since 18.11.2026, [#111](https://github.com/crack666/smart_file_organizer/issues/111);
   before, they stayed without a result and needed a new scan job).
 - **Model warm-up.** The first request to a large vision model waits for it
   to load into VRAM. Warm-up and a long `KeepAlive` (default `60m`) help;
-  Ollama still unloads after idle time or a restart.
-- **Check model names.** Query `/api/tags` before testing; 404s seen during
+  the server may still unload it after idle time or a restart. `KeepAlive` reaches only Ollama.
+- **Check model names.** Query `/v1/models` (on Ollama `/api/tags`) or run `sfo doctor` before testing; 404s seen during
   development came from a model name that was not installed.
 - **Logs.** Prompts and truncated responses are logged at `Information`
   through the console and debug providers. The prompt contains the text

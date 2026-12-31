@@ -235,6 +235,19 @@ public partial class PlanApplyCommandTests
         await OkAsync("plan", "undo", plan, "--execute");
     }
 
+    /// <summary>A scan of a folder above the source finds its hold folder further down; what lies there is no content either.</summary>
+    [Fact]
+    public async Task AScanFromFurtherUp_LeavesTheHoldFolderOut()
+    {
+        var plan = await ApprovedPlanAsync();
+        await OkAsync("plan", "apply", plan, "--execute");
+        await OkAsync("plan", "apply", plan, "--remove-sources", "--execute");
+
+        var job = (await OkAsync("scan", _corpus)).GetProperty("job").GetProperty("id").GetInt64();
+        Assert.NotEqual(0, await ScalarAsync($"SELECT COUNT(*) FROM file_nodes WHERE job_id = {job}"));
+        Assert.Equal(0, await ScalarAsync($"SELECT COUNT(*) FROM file_nodes WHERE job_id = {job} AND full_path LIKE '%{PlanExecutor.HoldFolderName}%'"));
+    }
+
     /// <summary>The name of an export is a file of the person: it is never replaced. An earlier export is.</summary>
     [Fact]
     public async Task Export_ReplacesAnEarlierExport_ButNoOtherFile()
