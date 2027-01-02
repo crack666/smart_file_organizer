@@ -482,7 +482,7 @@ public sealed partial class PlanExecutor
             return Item(a, "would_run", [], pending.Count, bytes);
         }
 
-        var scanned = (await _journal.GetScannedFilesAsync(run.Job.Id, a.SourcePath, ct)).ToDictionary(f => f.FullPath, PathComparer);
+        var scanned = ByPath(await _journal.GetScannedFilesAsync(run.Job.Id, a.SourcePath, ct));
         foreach (var s in pending)
         {
             if (await KeepsSourceAsync(run, ct)) return StoppedByKeepSource(a, pending.IndexOf(s), pending.TakeWhile(p => p != s).Sum(p => p.Bytes));
@@ -549,10 +549,10 @@ public sealed partial class PlanExecutor
         if (missing == PlanRunReason.SourceHasLink)
             return await FailAsync(run, a, PlanRunReason.SourceHasLink, $"{a.SourcePath} is or holds a link; links are never followed.", pending.Count, bytes, ct);
         if (missing == PlanRunReason.NameNotReadable)
-            return await FailAsync(run, a, PlanRunReason.NameNotReadable, $"{a.SourcePath} is or holds a name with a dot or space at its end.", pending.Count, bytes, ct);
+            return await FailAsync(run, a, PlanRunReason.NameNotReadable, $"{a.SourcePath} is or holds a name with a dot or space at its end, or two names that differ only in case.", pending.Count, bytes, ct);
         if (missing is null)
         {
-            var known = pending.ToDictionary(f => f.FullPath, PathComparer);
+            var known = ByPath(pending);
             foreach (var f in present)
             {
                 if (!known.TryGetValue(f.Path, out var seen))
@@ -1272,6 +1272,8 @@ public sealed partial class PlanExecutor
                         files.Add(new SourceFile(f.FullName, Path.GetRelativePath(root.FullName, f.FullName), f.Length, f.LastWriteTimeUtc.Ticks));
                 }
             }
+            // A folder of WSL or a Linux share can hold A.jpg beside a.jpg; at the target, and for this program, they are one.
+            if (files.Select(f => f.Path).Distinct(PathComparer).Count() < files.Count) return ([], PlanRunReason.NameNotReadable);
             return (files.OrderBy(f => f.Path, StringComparer.Ordinal).ToList(), null);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -1280,12 +1282,16 @@ public sealed partial class PlanExecutor
         }
     }
 
+    /// <summary>The scanned files by path. The scan can hold two names that are one here; the first counts, and the other is then missed.</summary>
+    private static Dictionary<string, ScannedFile> ByPath(IEnumerable<ScannedFile> files) =>
+        files.DistinctBy(f => f.FullPath, PathComparer).ToDictionary(f => f.FullPath, PathComparer);
+
     /// <summary>The same files with the same size and modification time as the scan saw them.</summary>
     private async Task<bool> UnchangedSinceScanAsync(RunState run, PlanAction a, IReadOnlyList<SourceFile> files, CancellationToken ct)
     {
         var scanned = await _journal.GetScannedFilesAsync(run.Job.Id, a.SourcePath, ct);
         if (scanned.Count != files.Count) return false;
-        var byPath = scanned.ToDictionary(f => f.FullPath, PathComparer);
+        var byPath = ByPath(scanned);
         return files.All(f => byPath.TryGetValue(f.Path, out var s) && s.Size == f.Size && s.LastWriteTime.Ticks == f.LastWriteTicks);
     }
 
