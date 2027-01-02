@@ -206,7 +206,9 @@ public class ScanEngine : IScanEngine
             if (followedLink != null)
                 evaluation = evaluation with { Reason = $"{evaluation.Reason} (followed link: {followedLink})" };
             // The hold folder of sfo plan apply holds originals that already left the source; they are not content of it.
-            if (depth == 1 && string.Equals(_fs.GetFileName(dirPath), PlanExecutor.HoldFolderName, StringComparison.OrdinalIgnoreCase))
+            // It lies further down when a folder above the source is scanned: taken for a library file, a held original
+            // would let the last copy elsewhere go, and the purge would then remove it as well.
+            if (depth > 0 && string.Equals(_fs.GetFileName(dirPath), PlanExecutor.HoldFolderName, StringComparison.OrdinalIgnoreCase))
                 evaluation = new DirectoryEvaluation(ScanDecision.Skip, "Skip: hold folder of sfo plan apply (originals that were moved)");
             var decision = evaluation.Decision;
             var status = DecisionToStatus(decision);
