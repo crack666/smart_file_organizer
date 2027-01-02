@@ -269,6 +269,48 @@ public partial class PlanApplyCommandTests
         Assert.Equal(0, await ScalarAsync($"SELECT COUNT(*) FROM file_nodes WHERE job_id = {job} AND full_path LIKE '%{PlanExecutor.HoldFolderName}%'"));
     }
 
+    /// <summary>
+    /// <c>A.jpg</c> beside <c>a.jpg</c>, as in a WSL folder: at the target they would be one file. That action is left alone,
+    /// and the others of the plan run; until 02.01.2027 the whole run ended with an internal message.
+    /// </summary>
+    [Theory]
+    [InlineData("move")]
+    [InlineData("discard")]
+    public async Task TwoNamesThatDifferOnlyInCase_LeaveTheirFolderAlone_AndTheOthersRun(string kind)
+    {
+        if (!OperatingSystem.IsWindows()) return; // elsewhere they are two files everywhere
+        var folder = Path.Combine(_tree, "Urlaub Kroatien 2021");
+        foreach (var file in Directory.GetFiles(folder)) File.Delete(file);
+        if (!CaseSensitive(folder)) return; // the switch needs NTFS and the WSL part of Windows
+        foreach (var name in new[] { "IMG_20210703_100000.jpg", "img_20210703_100000.jpg", "IMG_20210703_120000.jpg" })
+            File.WriteAllText(Path.Combine(folder, name), name + new string('x', 2000));
+        var before = Snapshot(folder);
+        var plan = await ApprovedPlanAsync();
+        var action = Id((await ActionsAsync(plan)).Single(a => Str(a, "relative_path") == "Urlaub Kroatien 2021")).ToString();
+        if (kind == "discard")
+        {
+            await OkAsync("plan", "set", plan, action, "--kind", kind);
+            await OkAsync("plan", "approve", plan, "--action", action);
+        }
+
+        var apply = (await SfoAsync("plan", "apply", plan, "--execute")).Result();
+        var remove = (await SfoAsync("plan", "apply", plan, "--remove-sources", "--execute")).Result();
+
+        Assert.Contains("name_not_readable", Strings(Items(apply).Single(i => Id(i).ToString() == action), "reasons"));
+        Assert.Equal(3, Items(remove).Count(i => Str(i, "outcome") == "done"));
+        Assert.Equal(before, Snapshot(folder));
+    }
+
+    private static bool CaseSensitive(string folder)
+    {
+        using var run = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("fsutil", ["file", "setCaseSensitiveInfo", folder, "enable"])
+        {
+            UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true
+        })!;
+        run.WaitForExit();
+        return run.ExitCode == 0;
+    }
+
     /// <summary>The name of an export is a file of the person: it is never replaced. An earlier export is.</summary>
     [Fact]
     public async Task Export_ReplacesAnEarlierExport_ButNoOtherFile()
