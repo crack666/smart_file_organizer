@@ -248,6 +248,27 @@ public partial class PlanApplyCommandTests
         Assert.Equal(0, await ScalarAsync($"SELECT COUNT(*) FROM file_nodes WHERE job_id = {job} AND full_path LIKE '%{PlanExecutor.HoldFolderName}%'"));
     }
 
+    /// <summary>
+    /// The same with a profile that scans dot-folders. A library that lists a held original would call its content backed up,
+    /// and the last copy elsewhere could go before the purge removes the held one.
+    /// </summary>
+    [Fact]
+    public async Task ALibraryScanFromFurtherUp_LeavesTheHoldFolderOut_AlsoWhenDotFoldersAreScanned()
+    {
+        var plan = await ApprovedPlanAsync();
+        await OkAsync("plan", "apply", plan, "--execute");
+        await OkAsync("plan", "apply", plan, "--remove-sources", "--execute");
+        var dot = Path.Combine(_tree, ".notes", "note.txt");
+        Directory.CreateDirectory(Path.GetDirectoryName(dot)!);
+        File.WriteAllText(dot, "a note");
+        var rules = Path.Combine(_dir, "rules.json");
+        File.WriteAllText(rules, """{ "schema_version": 1, "name": "all", "skip_hidden": false }""");
+
+        var job = (await OkAsync("scan", _corpus, "--role", "library", "--rules", rules)).GetProperty("job").GetProperty("id").GetInt64();
+        Assert.Equal(1, await ScalarAsync($"SELECT COUNT(*) FROM file_nodes WHERE job_id = {job} AND name = 'note.txt'"));
+        Assert.Equal(0, await ScalarAsync($"SELECT COUNT(*) FROM file_nodes WHERE job_id = {job} AND full_path LIKE '%{PlanExecutor.HoldFolderName}%'"));
+    }
+
     /// <summary>The name of an export is a file of the person: it is never replaced. An earlier export is.</summary>
     [Fact]
     public async Task Export_ReplacesAnEarlierExport_ButNoOtherFile()

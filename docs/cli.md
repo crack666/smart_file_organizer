@@ -57,7 +57,7 @@ re-evaluate the folders stored as skipped or shallow; `rules_changed` is then `t
 | `--refresh` | With `--resume <job>` (since 23.12.2026, Issue 151): finish a refresh that was cut off and take the earlier results over then. With `<path>`: Scan a known place again and compare with its previous completed job (same root and role; without `--role` a library job of the root is found too). See below. |
 
 Every completed scan makes its root a known place (`sfo places`). The scan leaves out the hold folder of
-`sfo plan apply` (`<root>/.sfo-hold`, recorded as a skipped folder) and every move notice (`_moved-files.txt`, see
+`sfo plan apply` (`.sfo-hold`, also of a source further down; recorded as a skipped folder) and every move notice (`_moved-files.txt`, see
 [move-notice.md](move-notice.md)); the entries of a notice are stored as origin and answered by `sfo where`.
 
 **Refresh** (https://github.com/crack666/smart_file_organizer/issues/86). `--refresh` creates a new job with the rules
